@@ -1,7 +1,5 @@
 package com.narotech.minmanage.ui.screens
 
-import android.content.ClipData
-import android.view.View
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
@@ -10,8 +8,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.draganddrop.dragAndDropSource
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -32,6 +28,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ViewList
@@ -42,61 +39,79 @@ import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.ContentCut
 import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.DriveFileRenameOutline
+import androidx.compose.material.icons.outlined.FileCopy
+import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.GridView
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.PlayCircleOutline
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.SelectAll
 import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.StarOutline
+import androidx.compose.material.icons.outlined.Unarchive
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draganddrop.DragAndDropTransferData
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.core.content.FileProvider
-import coil.compose.AsyncImage
-import coil.request.ImageRequest
 import com.narotech.minmanage.ClipboardMode
+import com.narotech.minmanage.archive.ArchiveEngine
 import com.narotech.minmanage.filesystem.FileEntry
 import com.narotech.minmanage.filesystem.FileOperations
+import com.narotech.minmanage.tools.ToolsEngine
 import com.narotech.minmanage.ui.components.EmptyStateView
 import com.narotech.minmanage.ui.components.FileCategory
 import com.narotech.minmanage.ui.components.FileTypeBadge
+import com.narotech.minmanage.ui.components.MediaThumbnail
 import com.narotech.minmanage.ui.components.formatBytes
 import com.narotech.minmanage.ui.components.formatDate
 import java.io.File
 
-@OptIn(ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun CategoryBrowserDialog(
-    category: FileCategory,
+    category: FileCategory?,
     items: List<FileEntry>,
     isLoading: Boolean,
     isGrid: Boolean,
+    onSelectCategory: (FileCategory?) -> Unit,
     onToggleGrid: () -> Unit,
     onOpenFile: (File, List<File>) -> Unit,
     onCopy: (List<File>, ClipboardMode) -> Unit,
     onCompress: (List<File>) -> Unit,
+    onRename: (File, String) -> Unit,
+    onDuplicate: (File) -> Unit,
+    onFavorite: (File) -> Unit,
+    onExtractHere: (File) -> Unit,
+    onExtractToFolder: (File) -> Unit,
     onDelete: (List<File>) -> Unit,
     onClose: () -> Unit
 ) {
@@ -104,21 +119,24 @@ fun CategoryBrowserDialog(
     var selectionMode by remember { mutableStateOf(false) }
     var selectedPaths by remember { mutableStateOf<Set<String>>(emptySet()) }
     var confirmDeleteFiles by remember { mutableStateOf<List<File>?>(null) }
+    var categoryMenuOpen by remember { mutableStateOf(false) }
+    var showFilterBar by remember { mutableStateOf(false) }
+    var filterQuery by remember { mutableStateOf("") }
+    var contextEntry by remember { mutableStateOf<FileEntry?>(null) }
+    var renameTarget by remember { mutableStateOf<File?>(null) }
+    var infoTarget by remember { mutableStateOf<FileEntry?>(null) }
 
-    val selectedFiles = remember(selectedPaths, items) {
-        items.filter { it.path in selectedPaths }.map { it.file }
+    val filteredItems = remember(items, filterQuery) {
+        val q = filterQuery.trim().lowercase()
+        if (q.isEmpty()) items else items.filter { it.name.lowercase().contains(q) }
     }
-    val allFiles = remember(items) { items.map { it.file } }
 
-    val title = when (category) {
-        FileCategory.IMAGE -> "Photos"
-        FileCategory.VIDEO -> "Videos"
-        FileCategory.AUDIO -> "Music"
-        FileCategory.DOCUMENT -> "Documents"
-        FileCategory.ARCHIVE -> "Archives"
-        FileCategory.APK -> "Apps & APKs"
-        else -> "Files"
+    val selectedFiles = remember(selectedPaths, filteredItems) {
+        filteredItems.filter { it.path in selectedPaths }.map { it.file }
     }
+    val allFiles = remember(filteredItems) { filteredItems.map { it.file } }
+
+    val title = categoryLabel(category)
 
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
         Box(
@@ -127,319 +145,493 @@ fun CategoryBrowserDialog(
                 .statusBarsPadding()
                 .navigationBarsPadding()
         ) {
-                Column(modifier = Modifier.fillMaxSize()) {
-                    // Clean Top Bar (never wraps or crams 6 icons!)
-                    if (selectionMode || selectedPaths.isNotEmpty()) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f))
-                                .padding(horizontal = 8.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            IconButton(onClick = {
-                                selectionMode = false
-                                selectedPaths = emptySet()
-                            }) {
-                                Icon(Icons.Outlined.Close, contentDescription = "Cancel selection")
-                            }
-                            Text(
-                                text = "${selectedPaths.size} selected",
-                                style = MaterialTheme.typography.titleMedium,
-                                maxLines = 1,
-                                modifier = Modifier.weight(1f)
-                            )
-                            TextButton(onClick = {
-                                selectedPaths = if (selectedPaths.size == items.size) {
-                                    emptySet()
-                                } else {
-                                    items.map { it.path }.toSet()
-                                }
-                            }) {
-                                Text(
-                                    if (selectedPaths.size == items.size && items.isNotEmpty()) "Deselect All"
-                                    else "Select All"
-                                )
-                            }
+            Column(modifier = Modifier.fillMaxSize()) {
+                if (selectionMode || selectedPaths.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f))
+                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        IconButton(onClick = {
+                            selectionMode = false
+                            selectedPaths = emptySet()
+                        }) {
+                            Icon(Icons.Outlined.Close, contentDescription = "Cancel selection")
                         }
-                    } else {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 8.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            IconButton(onClick = onClose) {
-                                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
-                            }
-                            Text(
-                                text = "$title (${items.size})",
-                                style = MaterialTheme.typography.titleLarge,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f)
-                            )
-                            IconButton(onClick = { selectionMode = true }) {
-                                Icon(Icons.Outlined.SelectAll, contentDescription = "Multi-select")
-                            }
-                            IconButton(onClick = onToggleGrid) {
-                                Icon(
-                                    if (isGrid) Icons.AutoMirrored.Outlined.ViewList else Icons.Outlined.GridView,
-                                    contentDescription = "Toggle View"
-                                )
-                            }
-                        }
-                    }
-
-                    if (isLoading) {
-                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                    }
-
-                    if (items.isEmpty() && !isLoading) {
-                        EmptyStateView(
-                            title = "No $title Found",
-                            subtitle = "Items in this category will appear here."
-                        )
-                    } else if (isGrid) {
-                        LazyVerticalGrid(
-                            columns = GridCells.Fixed(3),
-                            contentPadding = PaddingValues(
-                                start = 12.dp,
-                                end = 12.dp,
-                                top = 12.dp,
-                                bottom = if (selectedPaths.isNotEmpty()) 96.dp else 12.dp
-                            ),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        Text(
+                            text = "${selectedPaths.size} selected",
+                            style = MaterialTheme.typography.titleMedium,
+                            maxLines = 1,
                             modifier = Modifier.weight(1f)
-                        ) {
-                            items(items, key = { it.path }) { entry ->
-                                val selected = entry.path in selectedPaths
+                        )
+                        TextButton(onClick = {
+                            selectedPaths = if (selectedPaths.size == filteredItems.size) {
+                                emptySet()
+                            } else {
+                                filteredItems.map { it.path }.toSet()
+                            }
+                        }) {
+                            Text(
+                                if (selectedPaths.size == filteredItems.size && filteredItems.isNotEmpty()) "Deselect All"
+                                else "Select All"
+                            )
+                        }
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 8.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        IconButton(onClick = onClose) {
+                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+                        }
+                        // "All ▾" Category & Folder Dropdown Switcher
+                        Box(modifier = Modifier.weight(1f)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .clickable { categoryMenuOpen = true }
+                                    .padding(horizontal = 6.dp, vertical = 4.dp)
+                            ) {
+                                Text(
+                                    text = "$title (${filteredItems.size})",
+                                    style = MaterialTheme.typography.titleLarge,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Icon(Icons.Outlined.KeyboardArrowDown, contentDescription = "Switch category")
+                            }
+                            DropdownMenu(
+                                expanded = categoryMenuOpen,
+                                onDismissRequest = { categoryMenuOpen = false }
+                            ) {
+                                val options = listOf(
+                                    null to "All",
+                                    FileCategory.IMAGE to "Photos",
+                                    FileCategory.VIDEO to "Videos",
+                                    FileCategory.AUDIO to "Music",
+                                    FileCategory.DOCUMENT to "Documents",
+                                    FileCategory.ARCHIVE to "Archives",
+                                    FileCategory.APK to "Apps & APKs",
+                                    FileCategory.FOLDER to "Folders"
+                                )
+                                options.forEach { (cat, label) ->
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(
+                                                text = label,
+                                                fontWeight = if (category == cat) FontWeight.Bold else FontWeight.Normal,
+                                                color = if (category == cat) MaterialTheme.colorScheme.primary
+                                                else MaterialTheme.colorScheme.onSurface
+                                            )
+                                        },
+                                        onClick = {
+                                            categoryMenuOpen = false
+                                            onSelectCategory(cat)
+                                        }
+                                    )
+                                }
+                            }
+                        }
+
+                        IconButton(onClick = { showFilterBar = !showFilterBar }) {
+                            Icon(Icons.Outlined.Search, contentDescription = "Filter")
+                        }
+                        IconButton(onClick = { selectionMode = true }) {
+                            Icon(Icons.Outlined.SelectAll, contentDescription = "Multi-select")
+                        }
+                        IconButton(onClick = onToggleGrid) {
+                            Icon(
+                                if (isGrid) Icons.AutoMirrored.Outlined.ViewList else Icons.Outlined.GridView,
+                                contentDescription = "Toggle View"
+                            )
+                        }
+                    }
+                }
+
+                if (showFilterBar) {
+                    OutlinedTextField(
+                        value = filterQuery,
+                        onValueChange = { filterQuery = it },
+                        placeholder = { Text("Filter $title...") },
+                        singleLine = true,
+                        trailingIcon = {
+                            if (filterQuery.isNotEmpty()) {
+                                IconButton(onClick = { filterQuery = "" }) {
+                                    Icon(Icons.Outlined.Close, null)
+                                }
+                            }
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 4.dp)
+                    )
+                }
+
+                if (isLoading) {
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                }
+
+                if (filteredItems.isEmpty() && !isLoading) {
+                    EmptyStateView(
+                        title = "No $title Found",
+                        subtitle = "Items in this category will appear here."
+                    )
+                } else if (isGrid) {
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(3),
+                        contentPadding = PaddingValues(
+                            start = 12.dp,
+                            end = 12.dp,
+                            top = 12.dp,
+                            bottom = if (selectedPaths.isNotEmpty()) 96.dp else 12.dp
+                        ),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        items(filteredItems, key = { it.path }) { entry ->
+                            val selected = entry.path in selectedPaths
+                            Box(
+                                modifier = Modifier
+                                    .aspectRatio(1f)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                                    .border(
+                                        width = if (selected) 2.5.dp else 1.dp,
+                                        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                                        shape = RoundedCornerShape(14.dp)
+                                    )
+                                    .combinedClickable(
+                                        onClick = {
+                                            if (selectionMode || selectedPaths.isNotEmpty()) {
+                                                selectedPaths = if (selected) selectedPaths - entry.path else selectedPaths + entry.path
+                                            } else {
+                                                onOpenFile(entry.file, allFiles)
+                                            }
+                                        },
+                                        onLongClick = { contextEntry = entry }
+                                    )
+                            ) {
+                                if (entry.category == FileCategory.IMAGE || entry.category == FileCategory.VIDEO) {
+                                    MediaThumbnail(
+                                        file = entry.file,
+                                        contentUri = entry.contentUri,
+                                        targetPx = 240,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                    if (entry.category == FileCategory.VIDEO) {
+                                        Icon(
+                                            Icons.Outlined.PlayCircleOutline,
+                                            contentDescription = null,
+                                            tint = Color.White,
+                                            modifier = Modifier
+                                                .align(Alignment.Center)
+                                                .size(32.dp)
+                                        )
+                                    }
+                                } else {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .padding(8.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.Center
+                                    ) {
+                                        FileTypeBadge(name = entry.name, isDirectory = entry.isDirectory, boxSize = 44.dp)
+                                        Spacer(modifier = Modifier.height(6.dp))
+                                        Text(
+                                            text = entry.name,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+
+                                // Tapping top-left icon/circle toggles selection directly
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .padding(6.dp)
+                                        .size(26.dp)
+                                        .clip(CircleShape)
+                                        .background(
+                                            if (selected) MaterialTheme.colorScheme.primary
+                                            else Color.Black.copy(alpha = 0.28f)
+                                        )
+                                        .clickable {
+                                            selectionMode = true
+                                            selectedPaths = if (selected) selectedPaths - entry.path else selectedPaths + entry.path
+                                        }
+                                ) {
+                                    Icon(
+                                        Icons.Outlined.CheckCircle,
+                                        contentDescription = "Select",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    LazyColumn(
+                        contentPadding = PaddingValues(
+                            start = 16.dp,
+                            end = 16.dp,
+                            top = 4.dp,
+                            bottom = if (selectedPaths.isNotEmpty()) 96.dp else 12.dp
+                        ),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        items(filteredItems, key = { it.path }) { entry ->
+                            val selected = entry.path in selectedPaths
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .background(
+                                        if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+                                        else MaterialTheme.colorScheme.surface
+                                    )
+                                    .combinedClickable(
+                                        onClick = {
+                                            if (selectionMode || selectedPaths.isNotEmpty()) {
+                                                selectedPaths = if (selected) selectedPaths - entry.path else selectedPaths + entry.path
+                                            } else {
+                                                onOpenFile(entry.file, allFiles)
+                                            }
+                                        },
+                                        onLongClick = { contextEntry = entry }
+                                    )
+                                    .padding(vertical = 10.dp, horizontal = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                // Clicking the file icon/thumbnail toggles selection!
                                 Box(
                                     modifier = Modifier
-                                        .aspectRatio(1f)
-                                        .clip(RoundedCornerShape(14.dp))
-                                        .background(MaterialTheme.colorScheme.surfaceVariant)
-                                        .border(
-                                            width = if (selected) 2.5.dp else 1.dp,
-                                            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
-                                            shape = RoundedCornerShape(14.dp)
-                                        )
-                                        .dragAndDropSource {
-                                            detectTapGestures(
-                                                onLongPress = {
-                                                    if (!selectionMode && selectedPaths.isEmpty()) {
-                                                        selectionMode = true
-                                                        selectedPaths = setOf(entry.path)
-                                                    } else {
-                                                        val uri = FileProvider.getUriForFile(
-                                                            context,
-                                                            "${context.packageName}.fileprovider",
-                                                            entry.file
-                                                        )
-                                                        startTransfer(
-                                                            DragAndDropTransferData(
-                                                                clipData = ClipData.newUri(context.contentResolver, entry.name, uri),
-                                                                flags = View.DRAG_FLAG_GLOBAL or View.DRAG_FLAG_GLOBAL_URI_READ
-                                                            )
-                                                        )
-                                                    }
-                                                },
-                                                onTap = {
-                                                    if (selectionMode || selectedPaths.isNotEmpty()) {
-                                                        selectedPaths = if (selected) selectedPaths - entry.path else selectedPaths + entry.path
-                                                    } else {
-                                                        onOpenFile(entry.file, allFiles)
-                                                    }
-                                                }
-                                            )
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .clickable {
+                                            selectionMode = true
+                                            selectedPaths = if (selected) selectedPaths - entry.path else selectedPaths + entry.path
                                         }
                                 ) {
                                     if (entry.category == FileCategory.IMAGE || entry.category == FileCategory.VIDEO) {
-                                        val thumbReq = remember(entry.path) {
-                                            ImageRequest.Builder(context)
-                                                .data(entry.file)
-                                                .size(240)
-                                                .crossfade(false)
-                                                .build()
-                                        }
-                                        AsyncImage(
-                                            model = thumbReq,
-                                            contentDescription = entry.name,
-                                            contentScale = ContentScale.Crop,
-                                            modifier = Modifier.fillMaxSize()
-                                        )
-                                        if (entry.category == FileCategory.VIDEO) {
-                                            Icon(
-                                                Icons.Outlined.PlayCircleOutline,
-                                                contentDescription = null,
-                                                tint = Color.White,
-                                                modifier = Modifier
-                                                    .align(Alignment.Center)
-                                                    .size(32.dp)
-                                            )
-                                        }
-                                    } else {
-                                        Column(
-                                            modifier = Modifier
-                                                .fillMaxSize()
-                                                .padding(8.dp),
-                                            horizontalAlignment = Alignment.CenterHorizontally,
-                                            verticalArrangement = Arrangement.Center
-                                        ) {
-                                            FileTypeBadge(name = entry.name, isDirectory = false, boxSize = 44.dp)
-                                            Spacer(modifier = Modifier.height(6.dp))
-                                            Text(
-                                                text = entry.name,
-                                                style = MaterialTheme.typography.labelSmall,
-                                                maxLines = 2,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                        }
-                                    }
-                                    if (selected) {
-                                        Icon(
-                                            Icons.Outlined.CheckCircle,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier
-                                                .align(Alignment.TopEnd)
-                                                .padding(6.dp)
-                                                .size(22.dp)
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    } else {
-                        LazyColumn(
-                            contentPadding = PaddingValues(
-                                start = 16.dp,
-                                end = 16.dp,
-                                top = 4.dp,
-                                bottom = if (selectedPaths.isNotEmpty()) 96.dp else 12.dp
-                            ),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            items(items, key = { it.path }) { entry ->
-                                val selected = entry.path in selectedPaths
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .background(
-                                            if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
-                                            else MaterialTheme.colorScheme.surface
-                                        )
-                                        .combinedClickable(
-                                            onClick = {
-                                                if (selectionMode || selectedPaths.isNotEmpty()) {
-                                                    selectedPaths = if (selected) selectedPaths - entry.path else selectedPaths + entry.path
-                                                } else {
-                                                    onOpenFile(entry.file, allFiles)
-                                                }
-                                            },
-                                            onLongClick = {
-                                                selectionMode = true
-                                                selectedPaths = if (selected) selectedPaths - entry.path else selectedPaths + entry.path
-                                            }
-                                        )
-                                        .padding(vertical = 10.dp, horizontal = 4.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    if (entry.category == FileCategory.IMAGE || entry.category == FileCategory.VIDEO) {
-                                        val thumbReq = remember(entry.path) {
-                                            ImageRequest.Builder(context)
-                                                .data(entry.file)
-                                                .size(120)
-                                                .crossfade(false)
-                                                .build()
-                                        }
-                                        AsyncImage(
-                                            model = thumbReq,
-                                            contentDescription = null,
-                                            contentScale = ContentScale.Crop,
+                                        MediaThumbnail(
+                                            file = entry.file,
+                                            contentUri = entry.contentUri,
+                                            targetPx = 128,
                                             modifier = Modifier
                                                 .size(44.dp)
                                                 .clip(RoundedCornerShape(10.dp))
                                         )
                                     } else {
-                                        FileTypeBadge(name = entry.name, isDirectory = false)
-                                    }
-                                    Spacer(modifier = Modifier.width(12.dp))
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(entry.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                        Text(
-                                            text = "${formatBytes(entry.sizeBytes)} • ${formatDate(entry.lastModified)}",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                    if (selected) {
-                                        Icon(Icons.Outlined.CheckCircle, null, tint = MaterialTheme.colorScheme.primary)
-                                    } else {
-                                        IconButton(onClick = { FileOperations.shareFiles(context, listOf(entry.file)) }) {
-                                            Icon(Icons.Outlined.MoreVert, contentDescription = "Share")
-                                        }
+                                        FileTypeBadge(name = entry.name, isDirectory = entry.isDirectory)
                                     }
                                 }
-                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                Spacer(modifier = Modifier.width(12.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(entry.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(
+                                        text = if (entry.isDirectory) "${entry.childCount} items • ${formatDate(entry.lastModified)}"
+                                        else "${formatBytes(entry.sizeBytes)} • ${formatDate(entry.lastModified)}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                if (selected) {
+                                    Icon(Icons.Outlined.CheckCircle, null, tint = MaterialTheme.colorScheme.primary)
+                                } else {
+                                    IconButton(onClick = { contextEntry = entry }) {
+                                        Icon(Icons.Outlined.MoreVert, contentDescription = "Options")
+                                    }
+                                }
                             }
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         }
                     }
                 }
+            }
 
-                // Fluid Bottom Multi-Select Modal Bar
-                AnimatedVisibility(
-                    visible = selectedPaths.isNotEmpty(),
-                    enter = slideInVertically(initialOffsetY = { it }),
-                    exit = slideOutVertically(targetOffsetY = { it }),
-                    modifier = Modifier.align(Alignment.BottomCenter)
+            // Fluid Bottom Multi-Select Modal Bar
+            AnimatedVisibility(
+                visible = selectedPaths.isNotEmpty(),
+                enter = slideInVertically(initialOffsetY = { it }),
+                exit = slideOutVertically(targetOffsetY = { it }),
+                modifier = Modifier.align(Alignment.BottomCenter)
+            ) {
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(12.dp)
+                        .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(22.dp)),
+                    shape = RoundedCornerShape(22.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    shadowElevation = 12.dp
                 ) {
-                    Surface(
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(12.dp),
-                        shape = RoundedCornerShape(22.dp),
-                        color = MaterialTheme.colorScheme.surface,
-                        shadowElevation = 12.dp,
-                        tonalElevation = 4.dp
+                            .padding(horizontal = 8.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 8.dp, vertical = 10.dp),
-                            horizontalArrangement = Arrangement.SpaceEvenly,
-                            verticalAlignment = Alignment.CenterVertically
+                        BottomSelectAction(Icons.Outlined.Share, "Share") {
+                            FileOperations.shareFiles(context, selectedFiles)
+                        }
+                        BottomSelectAction(Icons.Outlined.ContentCopy, "Copy") {
+                            onCopy(selectedFiles, ClipboardMode.COPY)
+                            selectionMode = false
+                            selectedPaths = emptySet()
+                        }
+                        BottomSelectAction(Icons.Outlined.ContentCut, "Move") {
+                            onCopy(selectedFiles, ClipboardMode.CUT)
+                            selectionMode = false
+                            selectedPaths = emptySet()
+                        }
+                        BottomSelectAction(Icons.Outlined.Archive, "Compress") {
+                            onCompress(selectedFiles)
+                            selectionMode = false
+                            selectedPaths = emptySet()
+                        }
+                        BottomSelectAction(
+                            icon = Icons.Outlined.DeleteOutline,
+                            label = "Delete",
+                            tint = MaterialTheme.colorScheme.error
                         ) {
-                            BottomSelectAction(Icons.Outlined.Share, "Share") {
-                                FileOperations.shareFiles(context, selectedFiles)
-                            }
-                            BottomSelectAction(Icons.Outlined.ContentCopy, "Copy") {
-                                onCopy(selectedFiles, ClipboardMode.COPY)
-                                selectionMode = false
-                                selectedPaths = emptySet()
-                            }
-                            BottomSelectAction(Icons.Outlined.ContentCut, "Move") {
-                                onCopy(selectedFiles, ClipboardMode.CUT)
-                                selectionMode = false
-                                selectedPaths = emptySet()
-                            }
-                            BottomSelectAction(Icons.Outlined.Archive, "Compress") {
-                                onCompress(selectedFiles)
-                                selectionMode = false
-                                selectedPaths = emptySet()
-                            }
-                            BottomSelectAction(
-                                icon = Icons.Outlined.DeleteOutline,
-                                label = "Delete",
-                                tint = MaterialTheme.colorScheme.error
-                            ) {
-                                confirmDeleteFiles = selectedFiles
-                            }
+                            confirmDeleteFiles = selectedFiles
                         }
                     }
+                }
             }
         }
+    }
+
+    // Long-press / 3-dot Context Options Bottom Sheet
+    contextEntry?.let { item ->
+        val isArchive = !item.isDirectory && ArchiveEngine.isSupportedArchive(item.file)
+        ModalBottomSheet(onDismissRequest = { contextEntry = null }) {
+            Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(bottom = 12.dp)
+                ) {
+                    FileTypeBadge(name = item.name, isDirectory = item.isDirectory)
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column {
+                        Text(item.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            text = if (item.isDirectory) "${item.childCount} items" else formatBytes(item.sizeBytes),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                if (isArchive) {
+                    CatSheetRow(Icons.Outlined.Unarchive, "Extract Here") {
+                        contextEntry = null
+                        onExtractHere(item.file)
+                    }
+                    CatSheetRow(Icons.Outlined.FolderOpen, "Extract to Folder") {
+                        contextEntry = null
+                        onExtractToFolder(item.file)
+                    }
+                } else {
+                    CatSheetRow(Icons.Outlined.Archive, "Compress") {
+                        contextEntry = null
+                        onCompress(listOf(item.file))
+                    }
+                }
+                CatSheetRow(Icons.Outlined.Share, "Share") {
+                    contextEntry = null
+                    FileOperations.shareFiles(context, listOf(item.file))
+                }
+                CatSheetRow(Icons.Outlined.DriveFileRenameOutline, "Rename") {
+                    contextEntry = null
+                    renameTarget = item.file
+                }
+                CatSheetRow(Icons.Outlined.FileCopy, "Duplicate") {
+                    contextEntry = null
+                    onDuplicate(item.file)
+                }
+                CatSheetRow(Icons.Outlined.ContentCut, "Move") {
+                    contextEntry = null
+                    onCopy(listOf(item.file), ClipboardMode.CUT)
+                }
+                CatSheetRow(Icons.Outlined.ContentCopy, "Copy") {
+                    contextEntry = null
+                    onCopy(listOf(item.file), ClipboardMode.COPY)
+                }
+                CatSheetRow(Icons.Outlined.StarOutline, "Toggle Favorite") {
+                    contextEntry = null
+                    onFavorite(item.file)
+                }
+                CatSheetRow(Icons.Outlined.Info, "Information & Checksums") {
+                    contextEntry = null
+                    infoTarget = item
+                }
+                CatSheetRow(
+                    icon = Icons.Outlined.DeleteOutline,
+                    label = "Delete",
+                    tint = MaterialTheme.colorScheme.error
+                ) {
+                    contextEntry = null
+                    confirmDeleteFiles = listOf(item.file)
+                }
+                Spacer(modifier = Modifier.height(16.dp))
+            }
+        }
+    }
+
+    renameTarget?.let { target ->
+        TextInputDialog(
+            title = "Rename",
+            initialValue = target.name,
+            placeholder = "New name",
+            confirmLabel = "Rename",
+            onConfirm = {
+                renameTarget = null
+                onRename(target, it)
+            },
+            onDismiss = { renameTarget = null }
+        )
+    }
+
+    infoTarget?.let { item ->
+        var checksums by remember(item) { mutableStateOf<ToolsEngine.FileChecksums?>(null) }
+        LaunchedEffect(item) {
+            checksums = ToolsEngine.computeChecksums(item.file)
+        }
+        AlertDialog(
+            onDismissRequest = { infoTarget = null },
+            title = { Text("Information") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Name: ${item.name}", style = MaterialTheme.typography.bodyMedium)
+                    Text("Path: ${item.path}", style = MaterialTheme.typography.bodySmall)
+                    Text("Size: ${formatBytes(item.sizeBytes)} (${item.sizeBytes} bytes)", style = MaterialTheme.typography.bodyMedium)
+                    Text("Modified: ${formatDate(item.lastModified)}", style = MaterialTheme.typography.bodyMedium)
+                    checksums?.let { cs ->
+                        HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                        Text("CRC32: ${cs.crc32}", style = MaterialTheme.typography.labelSmall)
+                        Text("MD5: ${cs.md5}", style = MaterialTheme.typography.labelSmall)
+                        Text("SHA-1: ${cs.sha1}", style = MaterialTheme.typography.labelSmall)
+                        Text("SHA-256: ${cs.sha256}", style = MaterialTheme.typography.labelSmall)
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { infoTarget = null }) { Text("Close") }
+            }
+        )
     }
 
     confirmDeleteFiles?.let { files ->
@@ -460,6 +652,39 @@ fun CategoryBrowserDialog(
                 TextButton(onClick = { confirmDeleteFiles = null }) { Text("Cancel") }
             }
         )
+    }
+}
+
+private fun categoryLabel(category: FileCategory?): String = when (category) {
+    null -> "All"
+    FileCategory.IMAGE -> "Photos"
+    FileCategory.VIDEO -> "Videos"
+    FileCategory.AUDIO -> "Music"
+    FileCategory.DOCUMENT -> "Documents"
+    FileCategory.ARCHIVE -> "Archives"
+    FileCategory.APK -> "Apps & APKs"
+    FileCategory.FOLDER -> "Folders"
+    else -> "Files"
+}
+
+@Composable
+private fun CatSheetRow(
+    icon: ImageVector,
+    label: String,
+    tint: Color = MaterialTheme.colorScheme.onSurface,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
+        Spacer(modifier = Modifier.width(14.dp))
+        Text(label, style = MaterialTheme.typography.bodyLarge, color = tint)
     }
 }
 

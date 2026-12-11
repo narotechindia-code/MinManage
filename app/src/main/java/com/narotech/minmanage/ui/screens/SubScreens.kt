@@ -10,7 +10,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -49,8 +51,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.narotech.minmanage.BuildConfig
 import com.narotech.minmanage.data.db.FavoriteEntity
 import com.narotech.minmanage.data.db.RecentFileEntity
@@ -79,19 +79,23 @@ fun SearchDialog(
     var text by remember { mutableStateOf(query) }
     var selectedCat by remember { mutableStateOf(initialCategory) }
 
-    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-            Column(modifier = Modifier.fillMaxSize()) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    IconButton(onClick = onClose) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
-                    }
-                    OutlinedTextField(
+    Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(onClick = onClose) {
+                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+                }
+                OutlinedTextField(
                         value = text,
                         onValueChange = {
                             text = it
@@ -187,7 +191,6 @@ fun SearchDialog(
             }
         }
     }
-}
 
 @Composable
 fun FavoritesDialog(
@@ -196,13 +199,17 @@ fun FavoritesDialog(
     onRemove: (File) -> Unit,
     onClose: () -> Unit
 ) {
-    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-            Column(modifier = Modifier.fillMaxSize()) {
-                Row(modifier = Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, null) }
-                    Text("Favorites (${items.size})", style = MaterialTheme.typography.titleLarge)
-                }
+    Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+        ) {
+            Row(modifier = Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, null) }
+                Text("Favorites (${items.size})", style = MaterialTheme.typography.titleLarge)
+            }
                 if (items.isEmpty()) {
                     EmptyStateView("No Favorites Yet", "Star any file or folder from its menu for quick access.")
                 } else {
@@ -238,7 +245,6 @@ fun FavoritesDialog(
             }
         }
     }
-}
 
 @Composable
 fun RecentFilesDialog(
@@ -246,13 +252,17 @@ fun RecentFilesDialog(
     onOpen: (File) -> Unit,
     onClose: () -> Unit
 ) {
-    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-            Column(modifier = Modifier.fillMaxSize()) {
-                Row(modifier = Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, null) }
-                    Text("Recent Files (${items.size})", style = MaterialTheme.typography.titleLarge)
-                }
+    Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+        ) {
+            Row(modifier = Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, null) }
+                Text("Recent Files (${items.size})", style = MaterialTheme.typography.titleLarge)
+            }
                 if (items.isEmpty()) {
                     EmptyStateView("No Recent Files", "Files you open in MinManage will appear here.")
                 } else {
@@ -289,7 +299,6 @@ fun RecentFilesDialog(
             }
         }
     }
-}
 
 @Composable
 fun RecycleBinDialog(
@@ -303,18 +312,22 @@ fun RecycleBinDialog(
     var confirmEmpty by remember { mutableStateOf(false) }
     var confirmPermanentItem by remember { mutableStateOf<RecycleBinEntity?>(null) }
 
-    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-            Column(modifier = Modifier.fillMaxSize()) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, null) }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Recycle Bin", style = MaterialTheme.typography.titleLarge)
+    Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, null) }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Recycle Bin", style = MaterialTheme.typography.titleLarge)
                         Text(
                             text = "${items.size} items • ${formatBytes(totalBytes)}",
                             style = MaterialTheme.typography.bodySmall,
@@ -369,7 +382,6 @@ fun RecycleBinDialog(
                 }
             }
         }
-    }
 
     if (confirmEmpty) {
         AlertDialog(

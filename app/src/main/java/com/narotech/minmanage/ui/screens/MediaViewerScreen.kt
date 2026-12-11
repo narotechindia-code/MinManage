@@ -40,6 +40,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.RotateLeft
 import androidx.compose.material.icons.automirrored.outlined.RotateRight
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.outlined.Archive
@@ -50,13 +51,17 @@ import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.DriveFileRenameOutline
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.FileCopy
+import androidx.compose.material.icons.outlined.Flip
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Print
+import androidx.compose.material.icons.outlined.Repeat
+import androidx.compose.material.icons.outlined.RepeatOne
 import androidx.compose.material.icons.outlined.Save
 import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.Shuffle
 import androidx.compose.material.icons.outlined.SkipNext
 import androidx.compose.material.icons.outlined.SkipPrevious
 import androidx.compose.material3.AlertDialog
@@ -106,6 +111,7 @@ import coil.request.ImageRequest
 import com.narotech.minmanage.ClipboardMode
 import com.narotech.minmanage.R
 import com.narotech.minmanage.filesystem.FileOperations
+import com.narotech.minmanage.tools.ToolsEngine
 import com.narotech.minmanage.ui.components.FileCategory
 import com.narotech.minmanage.ui.components.classifyFile
 import com.narotech.minmanage.ui.components.formatBytes
@@ -353,16 +359,28 @@ fun MediaViewerDialog(
                         showMoreSheet = false
                         launchGoogleLens(context, currentFile, onShowToast)
                     }
-                    BottomSheetMenuItem(Icons.AutoMirrored.Outlined.RotateRight, "Rotate 90°") {
+                    BottomSheetMenuItem(Icons.AutoMirrored.Outlined.RotateRight, "Rotate Right 90°") {
                         showMoreSheet = false
                         scope.launch {
-                            val ok = rotateImageFile(currentFile)
-                            if (ok) {
-                                imageVersion++
-                                onShowToast("Rotated and saved")
-                            } else {
-                                onShowToast("Could not rotate image")
-                            }
+                            val ok = transformImageFile(currentFile, rotateDeg = 90f)
+                            if (ok) { imageVersion++; onShowToast("Rotated right") }
+                            else onShowToast("Could not rotate image")
+                        }
+                    }
+                    BottomSheetMenuItem(Icons.AutoMirrored.Outlined.RotateLeft, "Rotate Left 90°") {
+                        showMoreSheet = false
+                        scope.launch {
+                            val ok = transformImageFile(currentFile, rotateDeg = -90f)
+                            if (ok) { imageVersion++; onShowToast("Rotated left") }
+                            else onShowToast("Could not rotate image")
+                        }
+                    }
+                    BottomSheetMenuItem(Icons.Outlined.Flip, "Flip Horizontal") {
+                        showMoreSheet = false
+                        scope.launch {
+                            val ok = transformImageFile(currentFile, flipH = true)
+                            if (ok) { imageVersion++; onShowToast("Flipped horizontally") }
+                            else onShowToast("Could not flip image")
                         }
                     }
                 }
@@ -398,6 +416,10 @@ fun MediaViewerDialog(
 
     if (showInfoDialog) {
         val info = remember(currentFile, imageVersion) { readDetailedInfo(currentFile, category) }
+        var checksums by remember(currentFile, imageVersion) { mutableStateOf<ToolsEngine.FileChecksums?>(null) }
+        LaunchedEffect(currentFile, imageVersion) {
+            checksums = ToolsEngine.computeChecksums(currentFile)
+        }
         AlertDialog(
             onDismissRequest = { showInfoDialog = false },
             title = { Text("File Information") },
@@ -410,6 +432,13 @@ fun MediaViewerDialog(
                     Text("Last modified: ${formatDate(info.lastModifiedMs)}", style = MaterialTheme.typography.bodyMedium)
                     if (info.resolution != null) {
                         Text("Resolution: ${info.resolution}", style = MaterialTheme.typography.bodyMedium)
+                    }
+                    checksums?.let { cs ->
+                        HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                        Text("CRC32: ${cs.crc32}", style = MaterialTheme.typography.labelSmall)
+                        Text("MD5: ${cs.md5}", style = MaterialTheme.typography.labelSmall)
+                        Text("SHA-1: ${cs.sha1}", style = MaterialTheme.typography.labelSmall)
+                        Text("SHA-256: ${cs.sha256}", style = MaterialTheme.typography.labelSmall)
                     }
                 }
             },
@@ -678,6 +707,29 @@ private fun MusicPlayerContent(
     var isPlaying by remember { mutableStateOf(false) }
     var positionMs by remember { mutableLongStateOf(0L) }
     var durationMs by remember { mutableLongStateOf(0L) }
+    var shuffleEnabled by remember { mutableStateOf(false) }
+    var repeatMode by remember { mutableIntStateOf(0) } // 0=Off, 1=All, 2=One
+
+    val currentIdx = playlist.indexOfFirst { it.absolutePath == file.absolutePath }
+
+    fun playNext() {
+        if (playlist.isEmpty()) return
+        if (repeatMode == 2) {
+            player.seekTo(0)
+            player.start()
+            return
+        }
+        val next = if (shuffleEnabled && playlist.size > 1) {
+            playlist.filter { it.absolutePath != file.absolutePath }.random()
+        } else if (currentIdx in 0 until playlist.lastIndex) {
+            playlist[currentIdx + 1]
+        } else if (repeatMode == 1) {
+            playlist.first()
+        } else {
+            null
+        }
+        if (next != null) onSelectTrack(next) else isPlaying = false
+    }
 
     DisposableEffect(file) {
         try {
@@ -685,6 +737,7 @@ private fun MusicPlayerContent(
             player.setDataSource(file.absolutePath)
             player.prepare()
             durationMs = player.duration.toLong().coerceAtLeast(1L)
+            player.setOnCompletionListener { playNext() }
             player.start()
             isPlaying = true
         } catch (_: Exception) {
@@ -717,8 +770,6 @@ private fun MusicPlayerContent(
             delay(350L)
         }
     }
-
-    val currentIdx = playlist.indexOfFirst { it.absolutePath == file.absolutePath }
 
     Column(
         modifier = Modifier
@@ -764,8 +815,15 @@ private fun MusicPlayerContent(
         Spacer(modifier = Modifier.height(20.dp))
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(24.dp)
+            horizontalArrangement = Arrangement.spacedBy(16.dp)
         ) {
+            IconButton(onClick = { shuffleEnabled = !shuffleEnabled }) {
+                Icon(
+                    Icons.Outlined.Shuffle,
+                    contentDescription = "Shuffle",
+                    tint = if (shuffleEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
             IconButton(
                 onClick = { if (currentIdx > 0) onSelectTrack(playlist[currentIdx - 1]) },
                 enabled = currentIdx > 0
@@ -797,10 +855,17 @@ private fun MusicPlayerContent(
                 }
             }
             IconButton(
-                onClick = { if (currentIdx in 0 until playlist.lastIndex) onSelectTrack(playlist[currentIdx + 1]) },
-                enabled = currentIdx in 0 until playlist.lastIndex
+                onClick = { playNext() },
+                enabled = playlist.size > 1 || repeatMode != 0
             ) {
                 Icon(Icons.Outlined.SkipNext, contentDescription = "Next", tint = MaterialTheme.colorScheme.onBackground, modifier = Modifier.size(32.dp))
+            }
+            IconButton(onClick = { repeatMode = (repeatMode + 1) % 3 }) {
+                Icon(
+                    if (repeatMode == 2) Icons.Outlined.RepeatOne else Icons.Outlined.Repeat,
+                    contentDescription = "Repeat",
+                    tint = if (repeatMode != 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
     }
@@ -928,16 +993,23 @@ private fun readDetailedInfo(file: File, category: FileCategory): FileDetailedIn
     )
 }
 
-private suspend fun rotateImageFile(file: File): Boolean = withContext(Dispatchers.IO) {
+private suspend fun transformImageFile(
+    file: File,
+    rotateDeg: Float = 0f,
+    flipH: Boolean = false
+): Boolean = withContext(Dispatchers.IO) {
     try {
         val bmp = BitmapFactory.decodeFile(file.absolutePath) ?: return@withContext false
-        val matrix = Matrix().apply { postRotate(90f) }
-        val rotated = Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, matrix, true)
+        val matrix = Matrix().apply {
+            if (rotateDeg != 0f) postRotate(rotateDeg)
+            if (flipH) postScale(-1f, 1f, bmp.width / 2f, bmp.height / 2f)
+        }
+        val transformed = Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, matrix, true)
         val fmt = if (file.extension.equals("png", true)) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG
         FileOutputStream(file).use { out ->
-            rotated.compress(fmt, 95, out)
+            transformed.compress(fmt, 95, out)
         }
-        if (rotated != bmp) rotated.recycle()
+        if (transformed != bmp) transformed.recycle()
         bmp.recycle()
         true
     } catch (_: Exception) {

@@ -68,6 +68,13 @@ data class ArchiveBrowserState(
     val needsPassword: Boolean = false
 )
 
+data class CategoryBrowserState(
+    val isOpen: Boolean = false,
+    val category: FileCategory? = null,
+    val items: List<FileEntry> = emptyList(),
+    val isLoading: Boolean = false
+)
+
 data class UpdateUiState(
     val availableRelease: ReleaseInfo? = null,
     val isChecking: Boolean = false,
@@ -144,14 +151,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _previewPlaylist = MutableStateFlow<List<File>>(emptyList())
     val previewPlaylist: StateFlow<List<File>> = _previewPlaylist.asStateFlow()
 
-    private val _categoryBrowserCategory = MutableStateFlow<FileCategory?>(null)
-    val categoryBrowserCategory: StateFlow<FileCategory?> = _categoryBrowserCategory.asStateFlow()
-
-    private val _categoryBrowserItems = MutableStateFlow<List<FileEntry>>(emptyList())
-    val categoryBrowserItems: StateFlow<List<FileEntry>> = _categoryBrowserItems.asStateFlow()
-
-    private val _isCategoryLoading = MutableStateFlow(false)
-    val isCategoryLoading: StateFlow<Boolean> = _isCategoryLoading.asStateFlow()
+    private val _categoryBrowser = MutableStateFlow(CategoryBrowserState())
+    val categoryBrowser: StateFlow<CategoryBrowserState> = _categoryBrowser.asStateFlow()
 
     private val _apks = MutableStateFlow<List<ApkFileInfo>>(emptyList())
     val apks: StateFlow<List<ApkFileInfo>> = _apks.asStateFlow()
@@ -421,18 +422,56 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _previewPlaylist.value = emptyList()
     }
 
-    fun openCategoryBrowser(category: FileCategory) {
-        _categoryBrowserCategory.value = category
+    fun openCategoryBrowser(category: FileCategory?) {
+        _categoryBrowser.value = CategoryBrowserState(isOpen = true, category = category, isLoading = true)
         viewModelScope.launch {
-            _isCategoryLoading.value = true
-            _categoryBrowserItems.value = StorageHelper.queryCategoryFiles(context, category)
-            _isCategoryLoading.value = false
+            val items = StorageHelper.queryCategoryFiles(context, category)
+            _categoryBrowser.value = CategoryBrowserState(
+                isOpen = true,
+                category = category,
+                items = items,
+                isLoading = false
+            )
         }
     }
 
     fun closeCategoryBrowser() {
-        _categoryBrowserCategory.value = null
-        _categoryBrowserItems.value = emptyList()
+        _categoryBrowser.value = CategoryBrowserState(isOpen = false)
+    }
+
+    fun duplicateFile(file: File) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val parent = file.parentFile ?: return@launch
+            val base = file.nameWithoutExtension
+            val ext = if (file.extension.isEmpty()) "" else ".${file.extension}"
+            var idx = 1
+            var target = File(parent, "$base (copy)$ext")
+            while (target.exists()) {
+                idx++
+                target = File(parent, "$base (copy $idx)$ext")
+            }
+            val ok = try {
+                if (file.isDirectory) FileOperations.copyRecursively(file, parent)
+                else {
+                    file.copyTo(target, overwrite = false)
+                    true
+                }
+            } catch (_: Exception) {
+                false
+            }
+            showToast(if (ok) "Duplicated ${file.name}" else "Duplicate failed")
+            loadDirectory()
+        }
+    }
+
+    fun testArchiveIntegrity(archiveFile: File, password: String? = null) {
+        viewModelScope.launch {
+            val res = ArchiveEngine.testArchive(archiveFile, password)
+            res.fold(
+                onSuccess = { count -> showToast("Archive OK: verified $count entries") },
+                onFailure = { err -> showToast("Archive check failed: ${err.message}") }
+            )
+        }
     }
 
     fun runSearch(query: String, category: FileCategory? = null) {

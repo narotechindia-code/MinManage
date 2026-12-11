@@ -175,6 +175,41 @@ object ToolsEngine {
         }
     }
 
+    data class FileChecksums(
+        val md5: String,
+        val sha1: String,
+        val sha256: String,
+        val crc32: String
+    )
+
+    suspend fun computeChecksums(file: File): FileChecksums? = withContext(Dispatchers.IO) {
+        if (!file.exists() || file.isDirectory) return@withContext null
+        try {
+            val md5 = MessageDigest.getInstance("MD5")
+            val sha1 = MessageDigest.getInstance("SHA-1")
+            val sha256 = MessageDigest.getInstance("SHA-256")
+            val crc = java.util.zip.CRC32()
+            val buf = ByteArray(64 * 1024)
+            FileInputStream(file).use { fis ->
+                var read: Int
+                while (fis.read(buf).also { read = it } != -1) {
+                    md5.update(buf, 0, read)
+                    sha1.update(buf, 0, read)
+                    sha256.update(buf, 0, read)
+                    crc.update(buf, 0, read)
+                }
+            }
+            FileChecksums(
+                md5 = md5.digest().joinToString("") { "%02x".format(it) },
+                sha1 = sha1.digest().joinToString("") { "%02x".format(it) },
+                sha256 = sha256.digest().joinToString("") { "%02x".format(it) },
+                crc32 = "%08x".format(crc.value)
+            )
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     suspend fun batchRename(
         files: List<File>,
         prefix: String,

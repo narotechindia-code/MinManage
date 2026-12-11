@@ -1,5 +1,8 @@
 package com.narotech.minmanage.ui.components
 
+import android.graphics.Bitmap
+import android.net.Uri
+import android.os.CancellationSignal
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -8,6 +11,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -21,7 +25,7 @@ import androidx.compose.material.icons.outlined.AudioFile
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Image
-import androidx.compose.material.icons.outlined.InsertDriveFile
+import androidx.compose.material.icons.automirrored.outlined.InsertDriveFile
 import androidx.compose.material.icons.outlined.PictureAsPdf
 import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material.icons.outlined.VideoFile
@@ -35,19 +39,31 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import com.narotech.minmanage.R
+import com.narotech.minmanage.filesystem.StorageHelper
 import com.narotech.minmanage.ui.theme.MinManageColors
+import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -122,7 +138,51 @@ fun categoryIconAndTint(category: FileCategory): Pair<ImageVector, Color> = when
     FileCategory.DOCUMENT -> Icons.Outlined.Description to MinManageColors.CategoryDoc
     FileCategory.ARCHIVE -> Icons.Outlined.Archive to MinManageColors.CategoryArchive
     FileCategory.APK -> Icons.Outlined.Android to MinManageColors.CategoryApk
-    FileCategory.OTHER -> Icons.Outlined.InsertDriveFile to MinManageColors.CategoryOther
+    FileCategory.OTHER -> Icons.AutoMirrored.Outlined.InsertDriveFile to MinManageColors.CategoryOther
+}
+
+@Composable
+fun MediaThumbnail(
+    file: File,
+    contentUri: Uri?,
+    modifier: Modifier = Modifier,
+    targetPx: Int = 240
+) {
+    val context = LocalContext.current
+    var bitmap by remember(file.absolutePath) {
+        mutableStateOf(StorageHelper.getCachedThumbnail("${file.absolutePath}_$targetPx"))
+    }
+    val signal = remember(file.absolutePath) { CancellationSignal() }
+
+    DisposableEffect(file.absolutePath) {
+        onDispose { signal.cancel() }
+    }
+
+    LaunchedEffect(file.absolutePath, contentUri) {
+        if (bitmap == null) {
+            bitmap = StorageHelper.loadMediaThumbnail(context, file, contentUri, targetPx, signal)
+        }
+    }
+
+    val bmp = bitmap
+    if (bmp != null) {
+        Image(
+            bitmap = bmp.asImageBitmap(),
+            contentDescription = file.name,
+            contentScale = ContentScale.Crop,
+            modifier = modifier
+        )
+    } else {
+        AsyncImage(
+            model = ImageRequest.Builder(context)
+                .data(contentUri ?: file)
+                .size(targetPx)
+                .build(),
+            contentDescription = file.name,
+            contentScale = ContentScale.Crop,
+            modifier = modifier
+        )
+    }
 }
 
 @Composable

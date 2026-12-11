@@ -3,6 +3,7 @@ package com.narotech.minmanage.filesystem
 import android.content.Context
 import android.content.Intent
 import android.media.MediaScannerConnection
+import android.net.Uri
 import android.webkit.MimeTypeMap
 import androidx.core.content.FileProvider
 import com.narotech.minmanage.data.db.MinManageDatabase
@@ -25,7 +26,8 @@ data class FileEntry(
     val sizeBytes: Long = if (file.isDirectory) 0L else file.length(),
     val lastModified: Long = file.lastModified(),
     val childCount: Int = if (file.isDirectory) (file.list()?.size ?: 0) else 0,
-    val category: FileCategory = classifyFile(file.name, file.isDirectory)
+    val category: FileCategory = classifyFile(file.name, file.isDirectory),
+    val contentUri: Uri? = null
 )
 
 object FileOperations {

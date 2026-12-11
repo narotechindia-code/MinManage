@@ -91,6 +91,13 @@ object ArchiveEngine {
         }
     }
 
+    suspend fun testArchive(
+        archiveFile: File,
+        password: String? = null
+    ): Result<Int> = withContext(Dispatchers.IO) {
+        listEntries(archiveFile, password).map { it.size }
+    }
+
     suspend fun extract(
         archiveFile: File,
         destinationDir: File,

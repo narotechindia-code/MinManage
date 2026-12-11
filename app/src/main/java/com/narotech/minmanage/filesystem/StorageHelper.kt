@@ -1,11 +1,19 @@
 package com.narotech.minmanage.filesystem
 
+import android.content.ContentUris
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.media.ThumbnailUtils
+import android.net.Uri
 import android.os.Build
+import android.os.CancellationSignal
 import android.os.Environment
 import android.os.StatFs
 import android.os.storage.StorageManager
 import android.provider.MediaStore
+import android.util.LruCache
+import android.util.Size
 import com.narotech.minmanage.ui.components.FileCategory
 import com.narotech.minmanage.ui.components.classifyFile
 import kotlinx.coroutines.Dispatchers
@@ -41,6 +49,67 @@ data class CategorySummary(
 )
 
 object StorageHelper {
+
+    private val thumbCache = object : LruCache<String, Bitmap>(24 * 1024 * 1024) {
+        override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount
+    }
+
+    fun getCachedThumbnail(path: String): Bitmap? = thumbCache.get(path)
+
+    suspend fun loadMediaThumbnail(
+        context: Context,
+        file: File,
+        contentUri: Uri?,
+        targetPx: Int = 240,
+        signal: CancellationSignal = CancellationSignal()
+    ): Bitmap? = withContext(Dispatchers.IO) {
+        val key = "${file.absolutePath}_$targetPx"
+        thumbCache.get(key)?.let { return@withContext it }
+
+        val bmp: Bitmap? = try {
+            val cat = classifyFile(file.name, file.isDirectory)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && contentUri != null) {
+                try {
+                    context.contentResolver.loadThumbnail(contentUri, Size(targetPx, targetPx), signal)
+                } catch (_: Exception) {
+                    decodeFallbackThumbnail(file, cat, targetPx)
+                }
+            } else {
+                decodeFallbackThumbnail(file, cat, targetPx)
+            }
+        } catch (_: Exception) {
+            null
+        }
+
+        if (bmp != null) {
+            thumbCache.put(key, bmp)
+        }
+        bmp
+    }
+
+    @Suppress("DEPRECATION")
+    private fun decodeFallbackThumbnail(file: File, cat: FileCategory, targetPx: Int): Bitmap? {
+        return when (cat) {
+            FileCategory.IMAGE -> {
+                val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeFile(file.absolutePath, opts)
+                var sample = 1
+                while (opts.outWidth / sample > targetPx * 2 || opts.outHeight / sample > targetPx * 2) {
+                    sample *= 2
+                }
+                val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sample }
+                BitmapFactory.decodeFile(file.absolutePath, decodeOpts)
+            }
+            FileCategory.VIDEO -> {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    ThumbnailUtils.createVideoThumbnail(file, Size(targetPx, targetPx), null)
+                } else {
+                    ThumbnailUtils.createVideoThumbnail(file.absolutePath, MediaStore.Images.Thumbnails.MINI_KIND)
+                }
+            }
+            else -> null
+        }
+    }
 
     fun getStorageVolumes(context: Context): List<StorageVolumeInfo> {
         val result = mutableListOf<StorageVolumeInfo>()
@@ -84,7 +153,6 @@ object StorageHelper {
                     usedBytes = (stats.first - stats.second).coerceAtLeast(0L)
                 )
             )
-            // Fallback check for secondary external dirs
             context.getExternalFilesDirs(null).forEach { extDir ->
                 if (extDir != null) {
                     val root = extDir.absolutePath.substringBefore("/Android/data")
@@ -172,8 +240,6 @@ object StorageHelper {
                     }
                 }
             }
-        } catch (_: SecurityException) {
-            // Permission not granted; return zeroed real state rather than fake stats
         } catch (_: Exception) {
         }
 
@@ -193,30 +259,64 @@ object StorageHelper {
         )
     }
 
+    /**
+     * Queries MediaStore for a specific category (or null for ALL items including folders),
+     * attaching the real MediaStore content:// URI so Android 10+ loadThumbnail() works reliably.
+     */
     suspend fun queryCategoryFiles(
         context: Context,
-        category: FileCategory
+        category: FileCategory?
     ): List<FileEntry> = withContext(Dispatchers.IO) {
         val result = mutableListOf<FileEntry>()
+        if (category == FileCategory.FOLDER) {
+            val root = Environment.getExternalStorageDirectory()
+            root.listFiles()?.filter { it.isDirectory && !it.name.startsWith(".") }
+                ?.sortedBy { it.name.lowercase() }
+                ?.forEach { result.add(FileEntry(it)) }
+            return@withContext result
+        }
+
         try {
+            val baseUri: Uri = when (category) {
+                FileCategory.IMAGE -> MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+                FileCategory.VIDEO -> MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+                FileCategory.AUDIO -> MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
+                else -> MediaStore.Files.getContentUri("external")
+            }
             val projection = arrayOf(
-                MediaStore.Files.FileColumns.DATA,
-                MediaStore.Files.FileColumns.MEDIA_TYPE
+                MediaStore.MediaColumns._ID,
+                MediaStore.MediaColumns.DATA
             )
-            val uri = MediaStore.Files.getContentUri("external")
-            val sortOrder = "${MediaStore.Files.FileColumns.DATE_MODIFIED} DESC"
-            context.contentResolver.query(uri, projection, null, null, sortOrder)?.use { cursor ->
-                val dataCol = cursor.getColumnIndexOrThrow(MediaStore.Files.FileColumns.DATA)
+            val sortOrder = "${MediaStore.MediaColumns.DATE_MODIFIED} DESC"
+            context.contentResolver.query(baseUri, projection, null, null, sortOrder)?.use { cursor ->
+                val idCol = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns._ID)
+                val dataCol = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.DATA)
                 while (cursor.moveToNext()) {
+                    val id = cursor.getLong(idCol)
                     val path = cursor.getString(dataCol) ?: continue
                     val file = File(path)
                     if (!file.exists() || file.isDirectory) continue
-                    if (classifyFile(file.name, false) == category) {
-                        result.add(FileEntry(file))
+                    val fileCat = classifyFile(file.name, false)
+                    if (category == null || fileCat == category) {
+                        val contentUri = when (fileCat) {
+                            FileCategory.IMAGE -> ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, id)
+                            FileCategory.VIDEO -> ContentUris.withAppendedId(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, id)
+                            FileCategory.AUDIO -> ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id)
+                            else -> ContentUris.withAppendedId(baseUri, id)
+                        }
+                        result.add(FileEntry(file = file, contentUri = contentUri))
                     }
                 }
             }
         } catch (_: Exception) {
+        }
+
+        if (category == null) {
+            val root = Environment.getExternalStorageDirectory()
+            val folders = root.listFiles()?.filter { it.isDirectory && !it.name.startsWith(".") }
+                ?.sortedBy { it.name.lowercase() }
+                ?.map { FileEntry(it) } ?: emptyList()
+            return@withContext folders + result
         }
         result
     }

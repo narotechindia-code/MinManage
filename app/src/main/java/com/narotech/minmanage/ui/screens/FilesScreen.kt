@@ -107,6 +107,7 @@ import com.narotech.minmanage.filesystem.StorageVolumeInfo
 import com.narotech.minmanage.ui.components.EmptyStateView
 import com.narotech.minmanage.ui.components.FileCategory
 import com.narotech.minmanage.ui.components.FileTypeBadge
+import com.narotech.minmanage.ui.components.MediaThumbnail
 import com.narotech.minmanage.ui.components.formatBytes
 import com.narotech.minmanage.ui.components.formatDate
 import java.io.File
@@ -441,7 +442,8 @@ fun FilesScreen(
                                 if (selectedPaths.isNotEmpty()) onToggleSelect(entry.path)
                                 else onOpenFile(entry.file)
                             },
-                            onLongClick = { onToggleSelect(entry.path) },
+                            onIconClick = { onToggleSelect(entry.path) },
+                            onLongClick = { contextEntry = entry },
                             onMoreClick = { contextEntry = entry }
                         )
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -629,6 +631,7 @@ private fun FileListItem(
     entry: FileEntry,
     isSelected: Boolean,
     onClick: () -> Unit,
+    onIconClick: () -> Unit,
     onLongClick: () -> Unit,
     onMoreClick: () -> Unit
 ) {
@@ -644,17 +647,23 @@ private fun FileListItem(
             .padding(horizontal = 4.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        if (entry.category == FileCategory.IMAGE || entry.category == FileCategory.VIDEO) {
-            AsyncImage(
-                model = entry.file,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .size(42.dp)
-                    .clip(RoundedCornerShape(10.dp))
-            )
-        } else {
-            FileTypeBadge(name = entry.name, isDirectory = entry.isDirectory)
+        Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(10.dp))
+                .clickable(onClick = onIconClick)
+        ) {
+            if (entry.category == FileCategory.IMAGE || entry.category == FileCategory.VIDEO) {
+                MediaThumbnail(
+                    file = entry.file,
+                    contentUri = entry.contentUri,
+                    targetPx = 128,
+                    modifier = Modifier
+                        .size(42.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                )
+            } else {
+                FileTypeBadge(name = entry.name, isDirectory = entry.isDirectory)
+            }
         }
         Spacer(modifier = Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {

@@ -21,3 +21,15 @@
 
 # SLF4J (referenced by junrar)
 -dontwarn org.slf4j.impl.StaticLoggerBinder
+
+# Coil & Coroutines R8 keep rules
+-keep class * implements coil.ImageLoaderFactory {
+    <init>();
+}
+-keep class coil.decode.VideoFrameDecoder$Factory { *; }
+-keep class coil.decode.VideoFrameDecoder { *; }
+-keep class * extends coil.util.FetcherServiceLoaderTarget { *; }
+-keep class * extends coil.util.DecoderServiceLoaderTarget { *; }
+-keep class * implements coil.decode.Decoder$Factory { *; }
+-keep class * implements coil.fetch.Fetcher$Factory { *; }
+-keep class kotlinx.coroutines.** { *; }

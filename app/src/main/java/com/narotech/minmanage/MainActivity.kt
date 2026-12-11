@@ -136,9 +136,7 @@ private fun MainAppShell(viewModel: MainViewModel) {
     val archiveProgress by viewModel.archiveProgress.collectAsState()
     val previewFile by viewModel.previewFile.collectAsState()
     val previewPlaylist by viewModel.previewPlaylist.collectAsState()
-    val categoryBrowserCategory by viewModel.categoryBrowserCategory.collectAsState()
-    val categoryBrowserItems by viewModel.categoryBrowserItems.collectAsState()
-    val isCategoryLoading by viewModel.isCategoryLoading.collectAsState()
+    val categoryBrowser by viewModel.categoryBrowser.collectAsState()
     val apks by viewModel.apks.collectAsState()
     val largeFiles by viewModel.largeFiles.collectAsState()
     val duplicates by viewModel.duplicates.collectAsState()
@@ -175,12 +173,22 @@ private fun MainAppShell(viewModel: MainViewModel) {
     }
 
     BackHandler(
-        enabled = previewFile != null || categoryBrowserCategory != null ||
+        enabled = previewFile != null || categoryBrowser.isOpen ||
+            archiveBrowser != null || showSettings || showSearch ||
+            showFavorites || showRecent || showRecycleBin ||
             pagerState.currentPage != 0 || selectedPaths.isNotEmpty()
     ) {
         when {
             previewFile != null -> viewModel.closePreview()
-            categoryBrowserCategory != null -> viewModel.closeCategoryBrowser()
+            categoryBrowser.isOpen -> viewModel.closeCategoryBrowser()
+            archiveBrowser != null -> {
+                if (!viewModel.navigateArchiveUp()) viewModel.closeArchiveBrowser()
+            }
+            showSettings -> showSettings = false
+            showSearch -> showSearch = false
+            showFavorites -> showFavorites = false
+            showRecent -> showRecent = false
+            showRecycleBin -> showRecycleBin = false
             selectedPaths.isNotEmpty() -> viewModel.clearSelection()
             pagerState.currentPage == MainTab.FILES.ordinal -> {
                 if (!viewModel.navigateUp()) {
@@ -433,6 +441,9 @@ private fun MainAppShell(viewModel: MainViewModel) {
                     password = state.password
                 )
             },
+            onTestArchive = {
+                viewModel.testArchiveIntegrity(state.archiveFile, state.password)
+            },
             onSubmitPassword = { pwd -> viewModel.openArchive(state.archiveFile, pwd) }
         )
     }
@@ -445,16 +456,25 @@ private fun MainAppShell(viewModel: MainViewModel) {
         )
     }
 
-    categoryBrowserCategory?.let { cat ->
+    if (categoryBrowser.isOpen) {
         CategoryBrowserDialog(
-            category = cat,
-            items = categoryBrowserItems,
-            isLoading = isCategoryLoading,
+            category = categoryBrowser.category,
+            items = categoryBrowser.items,
+            isLoading = categoryBrowser.isLoading,
             isGrid = settings.isGridLayout,
+            onSelectCategory = { cat -> viewModel.openCategoryBrowser(cat) },
             onToggleGrid = { viewModel.setGridLayout(!settings.isGridLayout) },
             onOpenFile = { file, playlist -> viewModel.openFile(file, playlist) },
             onCopy = { files, mode -> viewModel.copyToClipboard(files, mode) },
             onCompress = { files -> createArchiveSources = files },
+            onRename = { f, name -> viewModel.renameFile(f, name) },
+            onDuplicate = { f -> viewModel.duplicateFile(f) },
+            onFavorite = { f -> viewModel.toggleFavorite(f) },
+            onExtractHere = { archive -> viewModel.extractArchive(archive, archive.parentFile ?: currentDir) },
+            onExtractToFolder = { archive ->
+                val folder = File(archive.parentFile ?: currentDir, archive.nameWithoutExtension)
+                viewModel.extractArchive(archive, folder)
+            },
             onDelete = { files -> viewModel.deleteFiles(files, moveToTrash = true) },
             onClose = { viewModel.closeCategoryBrowser() }
         )
