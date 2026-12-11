@@ -731,7 +731,7 @@ private fun BottomSelectAction(
             .padding(horizontal = 10.dp, vertical = 4.dp)
     ) {
         Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(22.dp))
-        Spacer(modifier = Modifier.height(2.dp))
+        Spacer(modifier = Modifier.height(6.dp))
         Text(label, style = MaterialTheme.typography.labelSmall, color = tint, maxLines = 1)
     }
 }

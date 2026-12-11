@@ -1,7 +1,9 @@
 package com.narotech.minmanage.ui.screens
 
+import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ActivityInfo
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
@@ -20,7 +22,10 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -54,6 +59,7 @@ import androidx.compose.material.icons.outlined.DriveFileRenameOutline
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.FileCopy
 import androidx.compose.material.icons.outlined.Flip
+import androidx.compose.material.icons.outlined.Forward10
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Pause
@@ -61,7 +67,9 @@ import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Print
 import androidx.compose.material.icons.outlined.Repeat
 import androidx.compose.material.icons.outlined.RepeatOne
+import androidx.compose.material.icons.outlined.Replay10
 import androidx.compose.material.icons.outlined.Save
+import androidx.compose.material.icons.outlined.ScreenRotation
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Shuffle
 import androidx.compose.material.icons.outlined.SkipNext
@@ -541,7 +549,7 @@ private fun ViewerBottomAction(
             .padding(horizontal = 12.dp, vertical = 4.dp)
     ) {
         Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(22.dp))
-        Spacer(modifier = Modifier.height(2.dp))
+        Spacer(modifier = Modifier.height(6.dp))
         Text(text = label, style = MaterialTheme.typography.labelSmall, color = tint)
     }
 }
@@ -573,13 +581,23 @@ private fun ZoomableImageContent(file: File, versionKey: Int) {
         modifier = Modifier
             .fillMaxSize()
             .pointerInput(file, versionKey) {
-                detectTransformGestures { _, pan, zoom, _ ->
-                    scale = (scale * zoom).coerceIn(1f, 5f)
-                    if (scale > 1f) {
-                        offset += pan
-                    } else {
-                        offset = Offset.Zero
-                    }
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false)
+                    do {
+                        val event = awaitPointerEvent()
+                        val zoomChange = event.calculateZoom()
+                        val panChange = event.calculatePan()
+                        val isMultiTouch = event.changes.count { it.pressed } > 1
+                        if (isMultiTouch || scale > 1.02f) {
+                            scale = (scale * zoomChange).coerceIn(1f, 5f)
+                            if (scale > 1.02f) {
+                                offset += panChange
+                            } else {
+                                offset = Offset.Zero
+                            }
+                            event.changes.forEach { it.consume() }
+                        }
+                    } while (event.changes.any { it.pressed })
                 }
             },
         contentAlignment = Alignment.Center
@@ -624,7 +642,10 @@ private fun ZoomableImageContent(file: File, versionKey: Int) {
 private fun VideoPlayerContent(file: File, onShowToast: (String) -> Unit) {
     val context = LocalContext.current
     var videoViewRef by remember { mutableStateOf<VideoView?>(null) }
+    var mediaPlayerRef by remember { mutableStateOf<MediaPlayer?>(null) }
     var isPlaying by remember { mutableStateOf(true) }
+    var isLooping by remember { mutableStateOf(false) }
+    var isLandscape by remember { mutableStateOf(false) }
     var positionMs by remember { mutableLongStateOf(0L) }
     var durationMs by remember { mutableLongStateOf(0L) }
 
@@ -633,6 +654,12 @@ private fun VideoPlayerContent(file: File, onShowToast: (String) -> Unit) {
             FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
         } catch (_: Exception) {
             Uri.fromFile(file)
+        }
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            (context as? Activity)?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         }
     }
 
@@ -656,7 +683,8 @@ private fun VideoPlayerContent(file: File, onShowToast: (String) -> Unit) {
                 VideoView(ctx).apply {
                     setVideoURI(videoUri)
                     setOnPreparedListener { mp ->
-                        mp.isLooping = false
+                        mediaPlayerRef = mp
+                        mp.isLooping = isLooping
                         durationMs = mp.duration.toLong()
                         requestFocus()
                         start()
@@ -676,8 +704,8 @@ private fun VideoPlayerContent(file: File, onShowToast: (String) -> Unit) {
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .background(Color.Black.copy(alpha = 0.55f))
-                .padding(12.dp)
+                .background(Color.Black.copy(alpha = 0.62f))
+                .padding(horizontal = 12.dp, vertical = 10.dp)
         ) {
             if (durationMs > 0) {
                 Slider(
@@ -695,23 +723,72 @@ private fun VideoPlayerContent(file: File, onShowToast: (String) -> Unit) {
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(formatMs(positionMs), color = Color.White, style = MaterialTheme.typography.labelSmall)
-                IconButton(onClick = {
-                    videoViewRef?.let { vv ->
-                        if (vv.isPlaying) {
-                            vv.pause()
-                            isPlaying = false
-                        } else {
-                            vv.start()
-                            isPlaying = true
-                        }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    IconButton(onClick = {
+                        isLooping = !isLooping
+                        try { mediaPlayerRef?.isLooping = isLooping } catch (_: Exception) {}
+                        onShowToast(if (isLooping) "Loop enabled" else "Loop off")
+                    }) {
+                        Icon(
+                            if (isLooping) Icons.Outlined.RepeatOne else Icons.Outlined.Repeat,
+                            contentDescription = "Loop",
+                            tint = if (isLooping) MaterialTheme.colorScheme.primary else Color.White
+                        )
                     }
-                }) {
-                    Icon(
-                        if (isPlaying) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
-                        contentDescription = "Play/Pause",
-                        tint = Color.White,
-                        modifier = Modifier.size(30.dp)
-                    )
+                    IconButton(onClick = {
+                        videoViewRef?.let { vv ->
+                            val target = (vv.currentPosition - 10_000).coerceAtLeast(0)
+                            vv.seekTo(target)
+                            positionMs = target.toLong()
+                        }
+                    }) {
+                        Icon(Icons.Outlined.Replay10, contentDescription = "Back 10s", tint = Color.White)
+                    }
+                    IconButton(onClick = {
+                        videoViewRef?.let { vv ->
+                            if (vv.isPlaying) {
+                                vv.pause()
+                                isPlaying = false
+                            } else {
+                                vv.start()
+                                isPlaying = true
+                            }
+                        }
+                    }) {
+                        Icon(
+                            if (isPlaying) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
+                            contentDescription = "Play/Pause",
+                            tint = Color.White,
+                            modifier = Modifier.size(32.dp)
+                        )
+                    }
+                    IconButton(onClick = {
+                        videoViewRef?.let { vv ->
+                            val maxDur = if (durationMs > 0) durationMs.toInt() else Int.MAX_VALUE
+                            val target = (vv.currentPosition + 10_000).coerceAtMost(maxDur)
+                            vv.seekTo(target)
+                            positionMs = target.toLong()
+                        }
+                    }) {
+                        Icon(Icons.Outlined.Forward10, contentDescription = "Skip 10s", tint = Color.White)
+                    }
+                    IconButton(onClick = {
+                        isLandscape = !isLandscape
+                        (context as? Activity)?.requestedOrientation = if (isLandscape) {
+                            ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                        } else {
+                            ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                        }
+                    }) {
+                        Icon(
+                            Icons.Outlined.ScreenRotation,
+                            contentDescription = "Rotate",
+                            tint = if (isLandscape) MaterialTheme.colorScheme.primary else Color.White
+                        )
+                    }
                 }
                 Text(formatMs(durationMs), color = Color.White, style = MaterialTheme.typography.labelSmall)
             }
