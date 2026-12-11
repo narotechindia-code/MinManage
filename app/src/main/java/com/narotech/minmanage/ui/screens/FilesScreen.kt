@@ -29,6 +29,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -64,6 +65,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -157,12 +159,13 @@ fun FilesScreen(
     }
 
     Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = MaterialTheme.colorScheme.surface,
         floatingActionButton = {
             if (selectedPaths.isEmpty()) {
                 Box {
                     FloatingActionButton(
                         onClick = { fabMenuOpen = true },
+                        shape = CircleShape,
                         containerColor = MaterialTheme.colorScheme.primary,
                         contentColor = MaterialTheme.colorScheme.onPrimary
                     ) {
@@ -426,8 +429,7 @@ fun FilesScreen(
                 }
             } else {
                 LazyColumn(
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
                     modifier = Modifier.weight(1f)
                 ) {
                     items(entries, key = { it.path }) { entry ->
@@ -442,6 +444,7 @@ fun FilesScreen(
                             onLongClick = { onToggleSelect(entry.path) },
                             onMoreClick = { contextEntry = entry }
                         )
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     }
                 }
             }
@@ -629,62 +632,56 @@ private fun FileListItem(
     onLongClick: () -> Unit,
     onMoreClick: () -> Unit
 ) {
-    val borderColor = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
     val bgColor = if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
     else MaterialTheme.colorScheme.surface
 
-    Card(
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .border(1.dp, borderColor, RoundedCornerShape(14.dp))
-            .clip(RoundedCornerShape(14.dp))
-            .combinedClickable(onClick = onClick, onLongClick = onLongClick),
-        shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(containerColor = bgColor)
+            .clip(RoundedCornerShape(12.dp))
+            .background(bgColor)
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .padding(horizontal = 4.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            if (entry.category == FileCategory.IMAGE || entry.category == FileCategory.VIDEO) {
-                AsyncImage(
-                    model = entry.file,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .size(42.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                )
+        if (entry.category == FileCategory.IMAGE || entry.category == FileCategory.VIDEO) {
+            AsyncImage(
+                model = entry.file,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .size(42.dp)
+                    .clip(RoundedCornerShape(10.dp))
+            )
+        } else {
+            FileTypeBadge(name = entry.name, isDirectory = entry.isDirectory)
+        }
+        Spacer(modifier = Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = entry.name,
+                style = MaterialTheme.typography.titleSmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            val meta = if (entry.isDirectory) {
+                "${entry.childCount} items • ${formatDate(entry.lastModified)}"
             } else {
-                FileTypeBadge(name = entry.name, isDirectory = entry.isDirectory)
+                "${formatBytes(entry.sizeBytes)} • ${formatDate(entry.lastModified)}"
             }
-            Spacer(modifier = Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = entry.name,
-                    style = MaterialTheme.typography.titleSmall,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                val meta = if (entry.isDirectory) {
-                    "${entry.childCount} items • ${formatDate(entry.lastModified)}"
-                } else {
-                    "${formatBytes(entry.sizeBytes)} • ${formatDate(entry.lastModified)}"
-                }
-                Text(
-                    text = meta,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            if (isSelected) {
-                Icon(Icons.Outlined.CheckCircle, null, tint = MaterialTheme.colorScheme.primary)
-            } else {
-                IconButton(onClick = onMoreClick) {
-                    Icon(Icons.Outlined.MoreVert, contentDescription = "Options")
-                }
+            Text(
+                text = meta,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        if (isSelected) {
+            Icon(Icons.Outlined.CheckCircle, null, tint = MaterialTheme.colorScheme.primary)
+        } else {
+            IconButton(onClick = onMoreClick) {
+                Icon(Icons.Outlined.MoreVert, contentDescription = "Options")
             }
         }
     }

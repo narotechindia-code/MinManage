@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -84,7 +85,7 @@ fun StorageScreen(
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
+            .background(MaterialTheme.colorScheme.surface),
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
@@ -92,100 +93,97 @@ fun StorageScreen(
             Text(
                 text = "Storage",
                 style = MaterialTheme.typography.headlineMedium,
-                color = MaterialTheme.colorScheme.onBackground
+                color = MaterialTheme.colorScheme.onSurface
             )
         }
 
-        // Donut Chart Card
+        // Donut Chart & Clean Breakdown matching storyboard Screen 11
         item {
-            Card(
-                shape = RoundedCornerShape(22.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(22.dp))
+                    .padding(vertical = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Column(
-                    modifier = Modifier.padding(20.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Box(contentAlignment = Alignment.Center, modifier = Modifier.size(180.dp)) {
-                        val trackColor = MaterialTheme.colorScheme.surfaceVariant
-                        Canvas(modifier = Modifier.size(164.dp)) {
-                            val stroke = Stroke(width = 24.dp.toPx(), cap = StrokeCap.Butt)
-                            drawArc(
-                                color = trackColor,
-                                startAngle = 0f,
-                                sweepAngle = 360f,
-                                useCenter = false,
-                                style = stroke
-                            )
-                            var startAngle = -90f
-                            val denom = usedBytes.coerceAtLeast(1L).toFloat()
-                            val totalSweep = ((usedBytes.toFloat() / totalBytes.toFloat()) * 360f).coerceIn(0f, 360f)
-                            slices.forEach { slice ->
-                                if (slice.bytes > 0L) {
-                                    val sweep = (slice.bytes / denom) * totalSweep
-                                    drawArc(
-                                        color = slice.color,
-                                        startAngle = startAngle,
-                                        sweepAngle = sweep,
-                                        useCenter = false,
-                                        style = stroke
-                                    )
-                                    startAngle += sweep
-                                }
+                Box(contentAlignment = Alignment.Center, modifier = Modifier.size(190.dp)) {
+                    val trackColor = MaterialTheme.colorScheme.surfaceVariant
+                    Canvas(modifier = Modifier.size(172.dp)) {
+                        val stroke = Stroke(width = 24.dp.toPx(), cap = StrokeCap.Butt)
+                        drawArc(
+                            color = trackColor,
+                            startAngle = 0f,
+                            sweepAngle = 360f,
+                            useCenter = false,
+                            style = stroke
+                        )
+                        var startAngle = -90f
+                        val denom = usedBytes.coerceAtLeast(1L).toFloat()
+                        val totalSweep = ((usedBytes.toFloat() / totalBytes.toFloat()) * 360f).coerceIn(0f, 360f)
+                        slices.forEach { slice ->
+                            if (slice.bytes > 0L) {
+                                val sweep = (slice.bytes / denom) * totalSweep
+                                drawArc(
+                                    color = slice.color,
+                                    startAngle = startAngle,
+                                    sweepAngle = sweep,
+                                    useCenter = false,
+                                    style = stroke
+                                )
+                                startAngle += sweep
                             }
                         }
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(
-                                text = formatBytes(usedBytes),
-                                style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                text = "Used of ${formatBytes(totalBytes)}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
                     }
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            text = formatBytes(usedBytes),
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "Used of ${formatBytes(totalBytes)}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
 
-                    Spacer(modifier = Modifier.height(18.dp))
+                Spacer(modifier = Modifier.height(20.dp))
 
-                    slices.forEach { slice ->
-                        val pct = if (totalBytes > 0) ((slice.bytes * 100.0) / totalBytes).toInt() else 0
-                        Row(
+                slices.forEachIndexed { idx, slice ->
+                    val pct = if (totalBytes > 0) ((slice.bytes * 100.0) / totalBytes).toInt() else 0
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 5.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(10.dp)
-                                    .clip(CircleShape)
-                                    .background(slice.color)
-                            )
-                            Spacer(modifier = Modifier.width(10.dp))
-                            Text(
-                                text = slice.label,
-                                style = MaterialTheme.typography.bodyMedium,
-                                modifier = Modifier.weight(1f)
-                            )
-                            Text(
-                                text = formatBytes(slice.bytes),
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.Medium
-                            )
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Text(
-                                text = "$pct%",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.width(36.dp)
-                            )
-                        }
+                                .size(10.dp)
+                                .clip(CircleShape)
+                                .background(slice.color)
+                        )
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Text(
+                            text = slice.label,
+                            style = MaterialTheme.typography.bodyLarge,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Text(
+                            text = formatBytes(slice.bytes),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(modifier = Modifier.width(14.dp))
+                        Text(
+                            text = "$pct%",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.width(36.dp)
+                        )
+                    }
+                    if (idx < slices.lastIndex) {
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     }
                 }
             }

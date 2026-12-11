@@ -35,6 +35,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -66,6 +67,7 @@ import com.narotech.minmanage.archive.ArchiveProgress
 import com.narotech.minmanage.archive.CompressionLevel
 import com.narotech.minmanage.ui.components.EmptyStateView
 import com.narotech.minmanage.ui.components.FileTypeBadge
+import com.narotech.minmanage.ui.components.MinManageLogo
 import com.narotech.minmanage.ui.components.formatBytes
 import com.narotech.minmanage.ui.components.formatEta
 import com.narotech.minmanage.ui.components.formatSpeed
@@ -152,73 +154,62 @@ fun ArchiveBrowserDialog(
                         }
                         else -> {
                             LazyColumn(
-                                contentPadding = PaddingValues(16.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp)
                             ) {
                                 items(state.visibleEntries, key = { it.entryPath }) { entry ->
                                     val selected = entry.entryPath in state.selectedPaths
-                                    Card(
+                                    Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .border(
-                                                1.dp,
-                                                if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
-                                                RoundedCornerShape(14.dp)
-                                            )
-                                            .clip(RoundedCornerShape(14.dp))
-                                            .clickable { onEntryClick(entry) },
-                                        shape = RoundedCornerShape(14.dp),
-                                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                                            .clickable { onEntryClick(entry) }
+                                            .padding(horizontal = 4.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Row(
-                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            FileTypeBadge(name = entry.name, isDirectory = entry.isDirectory)
-                                            Spacer(modifier = Modifier.width(12.dp))
-                                            Column(modifier = Modifier.weight(1f)) {
-                                                Text(
-                                                    text = entry.name,
-                                                    style = MaterialTheme.typography.titleSmall,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis
-                                                )
-                                                val sizeInfo = if (entry.isDirectory) {
-                                                    "Folder"
-                                                } else if (entry.sizeBytes >= 0) {
-                                                    formatBytes(entry.sizeBytes)
-                                                } else {
-                                                    "Compressed (${formatBytes(entry.compressedSizeBytes)})"
-                                                }
-                                                Text(
-                                                    text = sizeInfo,
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                )
+                                        FileTypeBadge(name = entry.name, isDirectory = entry.isDirectory)
+                                        Spacer(modifier = Modifier.width(12.dp))
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = entry.name,
+                                                style = MaterialTheme.typography.titleSmall,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            val sizeInfo = if (entry.isDirectory) {
+                                                "Folder"
+                                            } else if (entry.sizeBytes >= 0) {
+                                                formatBytes(entry.sizeBytes)
+                                            } else {
+                                                "Compressed (${formatBytes(entry.compressedSizeBytes)})"
                                             }
-                                            if (entry.isEncrypted) {
-                                                Icon(
-                                                    Icons.Outlined.Lock,
-                                                    contentDescription = "Encrypted",
-                                                    modifier = Modifier.size(18.dp),
-                                                    tint = MaterialTheme.colorScheme.primary
-                                                )
-                                            }
-                                            Checkbox(
-                                                checked = selected,
-                                                onCheckedChange = { onToggleSelect(entry.entryPath) }
+                                            Text(
+                                                text = sizeInfo,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
                                         }
+                                        if (entry.isEncrypted) {
+                                            Icon(
+                                                Icons.Outlined.Lock,
+                                                contentDescription = "Encrypted",
+                                                modifier = Modifier.size(18.dp),
+                                                tint = MaterialTheme.colorScheme.primary
+                                            )
+                                        }
+                                        Checkbox(
+                                            checked = selected,
+                                            onCheckedChange = { onToggleSelect(entry.entryPath) }
+                                        )
                                     }
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                                 }
                             }
                         }
                     }
                 }
 
-                // Bottom Extract Bar
+                // Bottom Pill Extract Bar matching storyboard Screen 9
                 Surface(
-                    tonalElevation = 3.dp,
+                    color = MaterialTheme.colorScheme.surface,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
@@ -230,29 +221,35 @@ fun ArchiveBrowserDialog(
                         if (state.selectedPaths.isNotEmpty()) {
                             Button(
                                 onClick = onExtractSelected,
-                                modifier = Modifier.weight(1f),
-                                shape = RoundedCornerShape(14.dp)
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(50.dp),
+                                shape = RoundedCornerShape(50)
                             ) {
                                 Icon(Icons.Outlined.Unarchive, null, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("Extract Selected (${state.selectedPaths.size})")
+                                Text("Extract (${state.selectedPaths.size})")
                             }
                         } else {
                             OutlinedButton(
                                 onClick = onExtractAllHere,
-                                modifier = Modifier.weight(1f),
-                                shape = RoundedCornerShape(14.dp)
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(50.dp),
+                                shape = RoundedCornerShape(50)
                             ) {
                                 Text("Extract Here")
                             }
                             Button(
                                 onClick = onExtractToFolder,
-                                modifier = Modifier.weight(1f),
-                                shape = RoundedCornerShape(14.dp)
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(50.dp),
+                                shape = RoundedCornerShape(50)
                             ) {
                                 Icon(Icons.Outlined.Unarchive, null, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("Extract to Folder")
+                                Text("Extract")
                             }
                         }
                     }
@@ -402,29 +399,21 @@ fun ArchiveProgressDialog(
 ) {
     Dialog(onDismissRequest = {}) {
         Card(
-            shape = RoundedCornerShape(22.dp),
+            shape = RoundedCornerShape(24.dp),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(20.dp),
+                    .padding(24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .size(48.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(MaterialTheme.colorScheme.primaryContainer)
-                ) {
-                    Icon(Icons.Outlined.Archive, null, tint = MaterialTheme.colorScheme.primary)
-                }
-                Spacer(modifier = Modifier.height(12.dp))
+                MinManageLogo(size = 46.dp)
+                Spacer(modifier = Modifier.height(14.dp))
                 Text(
-                    text = if (progress.isPaused) "Paused" else progress.title.ifBlank { "Processing..." },
+                    text = if (progress.isPaused) "Paused" else progress.title.ifBlank { "Extracting files..." },
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
+                    fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -437,51 +426,60 @@ fun ArchiveProgressDialog(
                     overflow = TextOverflow.Ellipsis
                 )
                 Spacer(modifier = Modifier.height(16.dp))
-                LinearProgressIndicator(
-                    progress = { progress.fraction },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(8.dp)
-                        .clip(RoundedCornerShape(4.dp)),
-                    strokeCap = StrokeCap.Round
-                )
-                Spacer(modifier = Modifier.height(10.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Text(
-                        text = "${formatBytes(progress.processedBytes)} / ${formatBytes(progress.totalBytes)}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    LinearProgressIndicator(
+                        progress = { progress.fraction },
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(8.dp)
+                            .clip(RoundedCornerShape(4.dp)),
+                        strokeCap = StrokeCap.Round
                     )
                     Text(
-                        text = "${progress.percent}% • ${formatSpeed(progress.speedBytesPerSec)} • ETA ${formatEta(progress.etaSeconds)}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary
+                        text = "${progress.percent}%",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold
                     )
                 }
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = "${formatBytes(progress.processedBytes)} / ${formatBytes(progress.totalBytes)} • ${formatSpeed(progress.speedBytesPerSec)}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
                 if (progress.totalFiles > 0) {
                     Text(
-                        text = "Files: ${progress.processedFiles} / ${progress.totalFiles}",
+                        text = "Files: ${progress.processedFiles} / ${progress.totalFiles} • ETA ${formatEta(progress.etaSeconds)}",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 4.dp)
+                        modifier = Modifier.padding(top = 2.dp)
                     )
                 }
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(18.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedButton(onClick = onTogglePause, modifier = Modifier.weight(1f)) {
+                    OutlinedButton(
+                        onClick = onTogglePause,
+                        shape = RoundedCornerShape(50),
+                        modifier = Modifier.weight(1f)
+                    ) {
                         Icon(
                             if (progress.isPaused) Icons.Outlined.PlayArrow else Icons.Outlined.Pause,
                             null,
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(16.dp)
                         )
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(if (progress.isPaused) "Resume" else "Pause")
                     }
-                    OutlinedButton(onClick = onCancel, modifier = Modifier.weight(1f)) {
-                        Icon(Icons.Outlined.Close, null, modifier = Modifier.size(18.dp))
+                    OutlinedButton(
+                        onClick = onCancel,
+                        shape = RoundedCornerShape(50),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(Icons.Outlined.Close, null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(4.dp))
                         Text("Cancel")
                     }

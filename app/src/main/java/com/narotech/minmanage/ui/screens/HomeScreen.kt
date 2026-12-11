@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
@@ -38,6 +39,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -55,9 +57,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.narotech.minmanage.BuildConfig
+import com.narotech.minmanage.UpdateUiState
 import com.narotech.minmanage.filesystem.CategorySummary
 import com.narotech.minmanage.filesystem.StorageVolumeInfo
 import com.narotech.minmanage.ui.components.FileCategory
@@ -65,7 +69,6 @@ import com.narotech.minmanage.ui.components.InAppUpdateCard
 import com.narotech.minmanage.ui.components.MinManageLogo
 import com.narotech.minmanage.ui.components.formatBytes
 import com.narotech.minmanage.ui.theme.MinManageColors
-import com.narotech.minmanage.UpdateUiState
 
 @Composable
 fun HomeScreen(
@@ -94,27 +97,27 @@ fun HomeScreen(
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
+            .background(MaterialTheme.colorScheme.surface),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // Header
+        // Header matching storyboard Screen 6
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                MinManageLogo(size = 40.dp)
+                MinManageLogo(size = 36.dp)
                 Spacer(modifier = Modifier.width(10.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = "MinManage",
                         style = MaterialTheme.typography.titleLarge,
-                        color = MaterialTheme.colorScheme.onBackground
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
                         text = "by Narotech India",
-                        style = MaterialTheme.typography.bodySmall,
+                        style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
@@ -161,7 +164,7 @@ fun HomeScreen(
             }
         }
 
-        // Internal Storage Card
+        // Internal Storage Card matching storyboard Screen 6
         if (primaryVolume != null) {
             item {
                 StorageSummaryCard(
@@ -171,7 +174,6 @@ fun HomeScreen(
             }
         }
 
-        // Additional Removable Volumes (SD Card / USB)
         if (volumes.size > 1) {
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -185,14 +187,9 @@ fun HomeScreen(
             }
         }
 
-        // Categories 3x2 Grid
+        // Centered 3x2 Soft-Tinted Category Grid matching storyboard Screen 6
         item {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
-                    text = "Categories",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onBackground
-                )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -200,7 +197,6 @@ fun HomeScreen(
                     CategoryTile(
                         title = "Photos",
                         sizeText = formatBytes(categories.photosBytes),
-                        countText = "${categories.photosCount} items",
                         icon = Icons.Outlined.Image,
                         tint = MinManageColors.CategoryPhoto,
                         modifier = Modifier.weight(1f),
@@ -209,7 +205,6 @@ fun HomeScreen(
                     CategoryTile(
                         title = "Videos",
                         sizeText = formatBytes(categories.videosBytes),
-                        countText = "${categories.videosCount} items",
                         icon = Icons.Outlined.VideoLibrary,
                         tint = MinManageColors.CategoryVideo,
                         modifier = Modifier.weight(1f),
@@ -218,7 +213,6 @@ fun HomeScreen(
                     CategoryTile(
                         title = "Music",
                         sizeText = formatBytes(categories.musicBytes),
-                        countText = "${categories.musicCount} items",
                         icon = Icons.Outlined.MusicNote,
                         tint = MinManageColors.CategoryMusic,
                         modifier = Modifier.weight(1f),
@@ -232,7 +226,6 @@ fun HomeScreen(
                     CategoryTile(
                         title = "Documents",
                         sizeText = formatBytes(categories.docsBytes),
-                        countText = "${categories.docsCount} items",
                         icon = Icons.Outlined.Description,
                         tint = MinManageColors.CategoryDoc,
                         modifier = Modifier.weight(1f),
@@ -241,7 +234,6 @@ fun HomeScreen(
                     CategoryTile(
                         title = "Archives",
                         sizeText = formatBytes(categories.archivesBytes),
-                        countText = "${categories.archivesCount} items",
                         icon = Icons.Outlined.Archive,
                         tint = MinManageColors.CategoryArchive,
                         modifier = Modifier.weight(1f),
@@ -250,7 +242,6 @@ fun HomeScreen(
                     CategoryTile(
                         title = "Apps",
                         sizeText = formatBytes(categories.apksBytes),
-                        countText = "${categories.apksCount} APKs",
                         icon = Icons.Outlined.Android,
                         tint = MinManageColors.CategoryApk,
                         modifier = Modifier.weight(1f),
@@ -260,52 +251,40 @@ fun HomeScreen(
             }
         }
 
-        // Quick Access
+        // Clean Minimal Quick Access List matching storyboard Screen 6
         item {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    text = "Quick Access",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onBackground
+            Column {
+                QuickAccessRow(
+                    icon = Icons.Outlined.StarOutline,
+                    tint = MinManageColors.RoyalBlue,
+                    title = "Favorites",
+                    badge = if (favoritesCount > 0) "$favoritesCount" else null,
+                    onClick = onOpenFavorites
                 )
-                Card(
-                    shape = RoundedCornerShape(18.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(18.dp))
-                ) {
-                    Column {
-                        QuickAccessRow(
-                            icon = Icons.Outlined.StarOutline,
-                            tint = MinManageColors.RoyalBlue,
-                            title = "Favorites",
-                            badge = if (favoritesCount > 0) "$favoritesCount" else null,
-                            onClick = onOpenFavorites
-                        )
-                        QuickAccessRow(
-                            icon = Icons.Outlined.Download,
-                            tint = MinManageColors.ElectricBlue,
-                            title = "Downloads",
-                            badge = null,
-                            onClick = onOpenDownloads
-                        )
-                        QuickAccessRow(
-                            icon = Icons.Outlined.History,
-                            tint = MinManageColors.VioletBlue,
-                            title = "Recent Files",
-                            badge = if (recentCount > 0) "$recentCount" else null,
-                            onClick = onOpenRecent
-                        )
-                        QuickAccessRow(
-                            icon = Icons.Outlined.DeleteOutline,
-                            tint = MinManageColors.ErrorRed,
-                            title = "Recycle Bin",
-                            badge = if (recycleBinCount > 0) "$recycleBinCount" else null,
-                            onClick = onOpenRecycleBin
-                        )
-                    }
-                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                QuickAccessRow(
+                    icon = Icons.Outlined.Download,
+                    tint = MinManageColors.ElectricBlue,
+                    title = "Downloads",
+                    badge = null,
+                    onClick = onOpenDownloads
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                QuickAccessRow(
+                    icon = Icons.Outlined.History,
+                    tint = MinManageColors.VioletBlue,
+                    title = "Recent",
+                    badge = if (recentCount > 0) "$recentCount" else null,
+                    onClick = onOpenRecent
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                QuickAccessRow(
+                    icon = Icons.Outlined.DeleteOutline,
+                    tint = MinManageColors.ErrorRed,
+                    title = "Recycle Bin",
+                    badge = if (recycleBinCount > 0) "$recycleBinCount" else null,
+                    onClick = onOpenRecycleBin
+                )
             }
         }
     }
@@ -326,10 +305,10 @@ private fun StorageSummaryCard(
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(20.dp))
-            .clip(RoundedCornerShape(20.dp))
+            .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(18.dp))
+            .clip(RoundedCornerShape(18.dp))
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
@@ -337,25 +316,26 @@ private fun StorageSummaryCard(
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
-                        .size(42.dp)
+                        .size(40.dp)
                         .clip(RoundedCornerShape(12.dp))
                         .background(MaterialTheme.colorScheme.primaryContainer)
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.Smartphone,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(22.dp)
                     )
                 }
                 Spacer(modifier = Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = volume.label,
-                        style = MaterialTheme.typography.titleMedium,
+                        style = MaterialTheme.typography.titleSmall,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = "${formatBytes(volume.usedBytes)} of ${formatBytes(volume.totalBytes)} used • ${formatBytes(volume.freeBytes)} free",
+                        text = "${formatBytes(volume.usedBytes)} of ${formatBytes(volume.totalBytes)} used",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
@@ -368,7 +348,7 @@ private fun StorageSummaryCard(
                     tint = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(12.dp))
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -377,7 +357,7 @@ private fun StorageSummaryCard(
                     progress = { animatedProgress },
                     modifier = Modifier
                         .weight(1f)
-                        .height(8.dp)
+                        .height(7.dp)
                         .clip(RoundedCornerShape(4.dp)),
                     color = MaterialTheme.colorScheme.primary,
                     trackColor = MaterialTheme.colorScheme.surfaceVariant,
@@ -387,7 +367,7 @@ private fun StorageSummaryCard(
                     text = "$percent%",
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.primary
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
@@ -398,7 +378,6 @@ private fun StorageSummaryCard(
 private fun CategoryTile(
     title: String,
     sizeText: String,
-    countText: String,
     icon: ImageVector,
     tint: Color,
     modifier: Modifier = Modifier,
@@ -406,43 +385,40 @@ private fun CategoryTile(
 ) {
     Card(
         modifier = modifier
-            .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(16.dp))
             .clip(RoundedCornerShape(16.dp))
             .clickable(onClick = onClick),
         shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
     ) {
         Column(
-            modifier = Modifier.padding(12.dp),
-            horizontalAlignment = Alignment.Start
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 14.dp, horizontal = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
-                    .size(38.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(tint.copy(alpha = 0.12f))
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(tint.copy(alpha = 0.14f))
             ) {
                 Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
             }
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(8.dp))
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleSmall,
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center
             )
             Text(
                 text = sizeText,
-                style = MaterialTheme.typography.bodySmall,
-                fontWeight = FontWeight.Medium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Text(
-                text = countText,
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f)
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center
             )
         }
     }
@@ -460,7 +436,7 @@ private fun QuickAccessRow(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
+            .padding(horizontal = 4.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
@@ -468,6 +444,7 @@ private fun QuickAccessRow(
         Text(
             text = title,
             style = MaterialTheme.typography.bodyLarge,
+            fontWeight = FontWeight.Medium,
             color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.weight(1f)
         )
