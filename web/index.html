@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MinManage by Narotech India — Modern Android File Manager & Archive Suite</title>
+  <meta name="description" content="Download MinManage by Narotech India. A minimal, fast, native Android file manager with ZArchiver-grade archive engine, media players, CleanUp, and dynamic GitHub updates." />
+  <link rel="icon" type="image/png" href="./assets/logo.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Josefin+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <!-- Depth-of-field ambient background layers -->
+  <div class="dof-backdrop" aria-hidden="true">
+    <div class="bokeh bokeh-1"></div>
+    <div class="bokeh bokeh-2"></div>
+    <div class="bokeh bokeh-3"></div>
+    <div class="grid-mesh"></div>
+  </div>
+
+  <header class="navbar">
+    <a href="#top" class="brand">
+      <img src="./assets/logo.png" alt="MinManage Logo" class="brand-logo" />
+      <div class="brand-text">
+        <span class="brand-name">MinManage</span>
+        <span class="brand-sub">by Narotech India</span>
+      </div>
+    </a>
+    <nav class="nav-links">
+      <a href="#features">Features</a>
+      <a href="#archive">Archive Engine</a>
+      <a href="#release">Release</a>
+      <a href="#download" class="nav-cta">Download APK</a>
+    </nav>
+  </header>
+
+  <main id="top">
+    <!-- Hero Section with 3D Depth-of-Field Parallax Stage -->
+    <section class="hero">
+      <div class="hero-content reveal">
+        <div class="version-pill" id="versionPill">
+          <span class="pulse-dot"></span>
+          <span id="versionPillText">v26.11.12.1 • Android 8.0+</span>
+        </div>
+        <h1>
+          Minimal File Manager.<br />
+          <span class="gradient-text">Maximum Depth.</span>
+        </h1>
+        <p class="hero-desc">
+          Built natively in Kotlin &amp; Jetpack Compose by Narotech India. Browse internal &amp; external storage, manage 9+ archive formats, stream media with gesture controls, and receive verified GitHub updates.
+        </p>
+
+        <div class="hero-actions" id="download">
+          <a id="downloadBtn" href="https://github.com/narotechindia-code/MinManage/releases/download/v26.11.12.1/MinManage-v26.11.12.1.apk" class="btn-primary" download>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+            <span>Download Signed APK</span>
+            <span class="btn-meta" id="apkSizeBadge">~6.2 MB</span>
+          </a>
+          <button id="copyShaBtn" type="button" class="btn-secondary">
+            <span>Copy SHA-256</span>
+          </button>
+        </div>
+
+        <div class="trust-row">
+          <span>✓ Signed by Narotech India</span>
+          <span>✓ Zero Ads &amp; Trackers</span>
+          <span>✓ Direct GitHub Release</span>
+        </div>
+      </div>
+
+      <!-- Interactive 3D Depth-of-Field Stage -->
+      <div class="dof-stage" id="dofStage">
+        <div class="dof-layer dof-back" data-depth="0.03">
+          <img src="./assets/hero_dof.jpg" alt="MinManage 3D Showcase" class="hero-visual" />
+        </div>
+
+        <div class="dof-layer dof-mid floating-card card-archive" data-depth="0.06">
+          <img src="./assets/cat_archives.png" alt="" />
+          <div>
+            <strong>9+ Archive Formats</strong>
+            <span>ZIP • 7Z • TAR • ZST • RAR</span>
+          </div>
+        </div>
+
+        <div class="dof-layer dof-mid floating-card card-music" data-depth="0.08">
+          <img src="./assets/music_art.png" alt="" />
+          <div>
+            <strong>Media &amp; Players</strong>
+            <span>Swipe • Loop • ±10s • Brightness</span>
+          </div>
+        </div>
+
+        <div class="dof-layer dof-front floating-card card-lock" data-depth="0.11">
+          <img src="./assets/archive_lock.png" alt="" />
+          <div>
+            <strong>AES-256 Vault</strong>
+            <span>Encrypted Archives &amp; SHA-256</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Category Icons Showcase (Nano Banana) -->
+    <section class="categories-strip reveal" id="features">
+      <div class="section-head">
+        <h2>Everything Organized at a Glance</h2>
+        <p>Hardware-accelerated thumbnails, Grid &amp; List views, folder/album dropdowns, and instant multi-select.</p>
+      </div>
+      <div class="cat-grid">
+        <article class="cat-card dof-focus-card">
+          <img src="./assets/cat_photos.png" alt="Photos" />
+          <h3>Photos</h3>
+          <p>Album filter, pinch-to-zoom, rotate, flip, Google Lens &amp; print.</p>
+        </article>
+        <article class="cat-card dof-focus-card">
+          <img src="./assets/cat_videos.png" alt="Videos" />
+          <h3>Videos</h3>
+          <p>Fullscreen gestures for brightness, volume, ±10s skip &amp; loop.</p>
+        </article>
+        <article class="cat-card dof-focus-card">
+          <img src="./assets/cat_music.png" alt="Music" />
+          <h3>Music</h3>
+          <p>Built-in audio player with Shuffle, Repeat One/All &amp; playlists.</p>
+        </article>
+        <article class="cat-card dof-focus-card">
+          <img src="./assets/cat_documents.png" alt="Documents" />
+          <h3>Documents</h3>
+          <p>Multi-page PDF viewer &amp; live text/code editor with Save.</p>
+        </article>
+        <article class="cat-card dof-focus-card">
+          <img src="./assets/cat_archives.png" alt="Archives" />
+          <h3>Archives</h3>
+          <p>Browse inside archives, test integrity, pause &amp; resume tasks.</p>
+        </article>
+        <article class="cat-card dof-focus-card">
+          <img src="./assets/cat_apps.png" alt="Apps &amp; CleanUp" />
+          <h3>CleanUp &amp; APKs</h3>
+          <p>APK Manager, SHA-256 Duplicate Finder, Nearby Share &amp; Recycle Bin.</p>
+        </article>
+      </div>
+    </section>
+
+    <!-- Archive & Update Engine Section -->
+    <section class="split-section reveal" id="archive">
+      <div class="glass-panel">
+        <span class="eyebrow">ARCHIVE ENGINE</span>
+        <h2>ZArchiver-Grade Compression &amp; Extraction</h2>
+        <p>
+          Powered by Apache Commons Compress, Zip4j (AES-256), XZ, Zstd-JNI, and Junrar with Zip-Slip path protection, real-time MB/s speed, ETA, and pause/cancel controls.
+        </p>
+        <div class="format-pills">
+          <span>ZIP (AES-256)</span>
+          <span>7Z</span>
+          <span>TAR</span>
+          <span>TAR.GZ</span>
+          <span>TAR.BZ2</span>
+          <span>TAR.XZ</span>
+          <span>TAR.ZST</span>
+          <span>TAR.LZ4</span>
+          <span>RAR Extract</span>
+        </div>
+      </div>
+
+      <div class="glass-panel" id="release">
+        <span class="eyebrow">VERIFIED RELEASE</span>
+        <h2>Live GitHub Release &amp; Checksum</h2>
+        <p id="releaseSummary">
+          Every MinManage APK is signed by Narotech India and verified via SHA-256 checksums and signing-certificate continuity inside the app's dynamic updater.
+        </p>
+        <div class="meta-box">
+          <div class="meta-row"><span>Version</span><strong id="metaVersion">26.11.12.1</strong></div>
+          <div class="meta-row"><span>Tag</span><strong id="metaTag">v26.11.12.1</strong></div>
+          <div class="meta-row"><span>SHA-256</span><code id="metaSha">Loading...</code></div>
+        </div>
+        <div class="meta-actions">
+          <a id="githubReleaseLink" href="https://github.com/narotechindia-code/MinManage/releases/latest" target="_blank" rel="noopener" class="text-link">View on GitHub Releases →</a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="footer-inner">
+      <div class="brand">
+        <img src="./assets/logo.png" alt="MinManage" class="brand-logo small" />
+        <span>MinManage • Built by Narotech India</span>
+      </div>
+      <span class="copyright">© 2026 Narotech India. All rights reserved.</span>
+    </div>
+  </footer>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <script src="./app.js"></script>
+</body>
+</html>

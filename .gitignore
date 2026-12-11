@@ -27,3 +27,10 @@ google-services.json
 Thumbs.db
 *.swp
 *.log
+
+# wrangler files
+.wrangler
+.dev.vars*
+!.dev.vars.example
+.env*
+!.env.example
