@@ -120,15 +120,32 @@ fun CategoryBrowserDialog(
     var selectedPaths by remember { mutableStateOf<Set<String>>(emptySet()) }
     var confirmDeleteFiles by remember { mutableStateOf<List<File>?>(null) }
     var categoryMenuOpen by remember { mutableStateOf(false) }
+    var selectedAlbumPath by remember(category) { mutableStateOf<String?>(null) }
     var showFilterBar by remember { mutableStateOf(false) }
     var filterQuery by remember { mutableStateOf("") }
     var contextEntry by remember { mutableStateOf<FileEntry?>(null) }
     var renameTarget by remember { mutableStateOf<File?>(null) }
     var infoTarget by remember { mutableStateOf<FileEntry?>(null) }
 
-    val filteredItems = remember(items, filterQuery) {
+    val albums = remember(items) {
+        items.mapNotNull { it.file.parentFile }
+            .groupingBy { it.absolutePath }
+            .eachCount()
+            .entries
+            .sortedByDescending { it.value }
+            .map { (path, count) ->
+                Triple(path, File(path).name.ifBlank { "Root" }, count)
+            }
+    }
+
+    val filteredItems = remember(items, selectedAlbumPath, filterQuery) {
+        val byAlbum = if (selectedAlbumPath == null) {
+            items
+        } else {
+            items.filter { it.file.parentFile?.absolutePath == selectedAlbumPath }
+        }
         val q = filterQuery.trim().lowercase()
-        if (q.isEmpty()) items else items.filter { it.name.lowercase().contains(q) }
+        if (q.isEmpty()) byAlbum else byAlbum.filter { it.name.lowercase().contains(q) }
     }
 
     val selectedFiles = remember(selectedPaths, filteredItems) {
@@ -189,8 +206,13 @@ fun CategoryBrowserDialog(
                         IconButton(onClick = onClose) {
                             Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
                         }
-                        // "All ▾" Category & Folder Dropdown Switcher
+                        // Folder / Album Dropdown for current category (Camera, Downloads, Screenshots, etc.)
                         Box(modifier = Modifier.weight(1f)) {
+                            val headerName = if (selectedAlbumPath == null) {
+                                "$title (${filteredItems.size})"
+                            } else {
+                                "${File(selectedAlbumPath!!).name} (${filteredItems.size})"
+                            }
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier
@@ -199,41 +221,47 @@ fun CategoryBrowserDialog(
                                     .padding(horizontal = 6.dp, vertical = 4.dp)
                             ) {
                                 Text(
-                                    text = "$title (${filteredItems.size})",
+                                    text = headerName,
                                     style = MaterialTheme.typography.titleLarge,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 Spacer(modifier = Modifier.width(4.dp))
-                                Icon(Icons.Outlined.KeyboardArrowDown, contentDescription = "Switch category")
+                                Icon(Icons.Outlined.KeyboardArrowDown, contentDescription = "Select folder or album")
                             }
                             DropdownMenu(
                                 expanded = categoryMenuOpen,
                                 onDismissRequest = { categoryMenuOpen = false }
                             ) {
-                                val options = listOf(
-                                    null to "All",
-                                    FileCategory.IMAGE to "Photos",
-                                    FileCategory.VIDEO to "Videos",
-                                    FileCategory.AUDIO to "Music",
-                                    FileCategory.DOCUMENT to "Documents",
-                                    FileCategory.ARCHIVE to "Archives",
-                                    FileCategory.APK to "Apps & APKs",
-                                    FileCategory.FOLDER to "Folders"
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            text = "All $title (${items.size})",
+                                            fontWeight = if (selectedAlbumPath == null) FontWeight.Bold else FontWeight.Normal,
+                                            color = if (selectedAlbumPath == null) MaterialTheme.colorScheme.primary
+                                            else MaterialTheme.colorScheme.onSurface
+                                        )
+                                    },
+                                    onClick = {
+                                        categoryMenuOpen = false
+                                        selectedAlbumPath = null
+                                    }
                                 )
-                                options.forEach { (cat, label) ->
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                albums.forEach { (albumPath, albumName, count) ->
+                                    val isCurrent = selectedAlbumPath == albumPath
                                     DropdownMenuItem(
                                         text = {
                                             Text(
-                                                text = label,
-                                                fontWeight = if (category == cat) FontWeight.Bold else FontWeight.Normal,
-                                                color = if (category == cat) MaterialTheme.colorScheme.primary
+                                                text = "$albumName ($count)",
+                                                fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal,
+                                                color = if (isCurrent) MaterialTheme.colorScheme.primary
                                                 else MaterialTheme.colorScheme.onSurface
                                             )
                                         },
                                         onClick = {
                                             categoryMenuOpen = false
-                                            onSelectCategory(cat)
+                                            selectedAlbumPath = albumPath
                                         }
                                     )
                                 }
@@ -470,7 +498,7 @@ fun CategoryBrowserDialog(
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(12.dp)
+                        .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 20.dp)
                         .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(22.dp)),
                     shape = RoundedCornerShape(22.dp),
                     color = MaterialTheme.colorScheme.surface,
@@ -479,7 +507,7 @@ fun CategoryBrowserDialog(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 8.dp, vertical = 10.dp),
+                            .padding(horizontal = 8.dp, vertical = 14.dp),
                         horizontalArrangement = Arrangement.SpaceEvenly,
                         verticalAlignment = Alignment.CenterVertically
                     ) {

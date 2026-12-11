@@ -37,6 +37,8 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -173,23 +175,20 @@ fun MediaViewerDialog(
     }
 
     val isDarkTheme = MaterialTheme.colorScheme.background.red < 0.2f
+    val plainBgColor = if (isDarkTheme) Color.Black else Color.White
+    val fgColor = if (isDarkTheme) Color.White else Color.Black
+
+    val mediaItems = remember(initialFile, playlist, category) {
+        val sameCat = playlist.filter { classifyFile(it.name, false) == category }
+        if (sameCat.any { it.absolutePath == initialFile.absolutePath }) sameCat
+        else listOf(initialFile)
+    }
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .background(plainBgColor)
     ) {
-        // Theme-matching Nano Banana ambient background
-        Image(
-            painter = painterResource(id = if (isDarkTheme) R.drawable.player_bg else R.drawable.cleanup_hero_bg),
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            alpha = if (isDarkTheme) 0.9f else 0.35f,
-            modifier = Modifier.fillMaxSize()
-        )
-
-        val fgColor = MaterialTheme.colorScheme.onBackground
-
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -237,7 +236,7 @@ fun MediaViewerDialog(
                     }
                 }
 
-                // Main Content Area
+                // Main Content Area with fluid HorizontalPager for Photos & Videos
                 Box(
                     modifier = Modifier
                         .weight(1f)
@@ -245,8 +244,31 @@ fun MediaViewerDialog(
                     contentAlignment = Alignment.Center
                 ) {
                     when (category) {
-                        FileCategory.IMAGE -> ZoomableImageContent(currentFile, imageVersion)
-                        FileCategory.VIDEO -> VideoPlayerContent(currentFile, onShowToast)
+                        FileCategory.IMAGE, FileCategory.VIDEO -> {
+                            val startIdx = remember(initialFile, mediaItems) {
+                                mediaItems.indexOfFirst { it.absolutePath == initialFile.absolutePath }.coerceAtLeast(0)
+                            }
+                            val pagerState = rememberPagerState(
+                                initialPage = startIdx,
+                                pageCount = { mediaItems.size }
+                            )
+                            LaunchedEffect(pagerState.currentPage, mediaItems) {
+                                mediaItems.getOrNull(pagerState.currentPage)?.let { currentFile = it }
+                            }
+                            HorizontalPager(
+                                state = pagerState,
+                                beyondViewportPageCount = 1,
+                                modifier = Modifier.fillMaxSize()
+                            ) { page ->
+                                val itemFile = mediaItems[page]
+                                val itemCat = classifyFile(itemFile.name, false)
+                                if (itemCat == FileCategory.IMAGE) {
+                                    ZoomableImageContent(itemFile, imageVersion)
+                                } else {
+                                    VideoPlayerContent(itemFile, onShowToast)
+                                }
+                            }
+                        }
                         FileCategory.AUDIO -> MusicPlayerContent(
                             file = currentFile,
                             playlist = playlist.filter { classifyFile(it.name, false) == FileCategory.AUDIO },
@@ -261,11 +283,11 @@ fun MediaViewerDialog(
                     }
                 }
 
-                // Fluid Theme-Matching Bottom Action Modal Bar: Share | Edit | Delete | More (3-dot)
+                // Fluid Theme-Matching Bottom Action Modal Bar (raised height for comfortable tapping)
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 12.dp)
+                        .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 20.dp)
                         .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(22.dp)),
                     shape = RoundedCornerShape(22.dp),
                     color = MaterialTheme.colorScheme.surface,
@@ -274,7 +296,7 @@ fun MediaViewerDialog(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 8.dp, horizontal = 12.dp),
+                            .padding(vertical = 14.dp, horizontal = 12.dp),
                         horizontalArrangement = Arrangement.SpaceEvenly,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
