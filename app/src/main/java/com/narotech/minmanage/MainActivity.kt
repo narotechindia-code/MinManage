@@ -174,8 +174,13 @@ private fun MainAppShell(viewModel: MainViewModel) {
         }
     }
 
-    BackHandler(enabled = pagerState.currentPage != 0 || selectedPaths.isNotEmpty()) {
+    BackHandler(
+        enabled = previewFile != null || categoryBrowserCategory != null ||
+            pagerState.currentPage != 0 || selectedPaths.isNotEmpty()
+    ) {
         when {
+            previewFile != null -> viewModel.closePreview()
+            categoryBrowserCategory != null -> viewModel.closeCategoryBrowser()
             selectedPaths.isNotEmpty() -> viewModel.clearSelection()
             pagerState.currentPage == MainTab.FILES.ordinal -> {
                 if (!viewModel.navigateUp()) {

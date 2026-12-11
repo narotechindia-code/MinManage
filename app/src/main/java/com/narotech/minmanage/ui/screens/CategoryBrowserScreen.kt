@@ -73,10 +73,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.FileProvider
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import com.narotech.minmanage.ClipboardMode
 import com.narotech.minmanage.filesystem.FileEntry
 import com.narotech.minmanage.filesystem.FileOperations
@@ -121,14 +120,13 @@ fun CategoryBrowserDialog(
         else -> "Files"
     }
 
-    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .statusBarsPadding()
-                    .navigationBarsPadding()
-            ) {
+    Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+        ) {
                 Column(modifier = Modifier.fillMaxSize()) {
                     // Clean Top Bar (never wraps or crams 6 icons!)
                     if (selectionMode || selectedPaths.isNotEmpty()) {
@@ -258,8 +256,15 @@ fun CategoryBrowserDialog(
                                         }
                                 ) {
                                     if (entry.category == FileCategory.IMAGE || entry.category == FileCategory.VIDEO) {
+                                        val thumbReq = remember(entry.path) {
+                                            ImageRequest.Builder(context)
+                                                .data(entry.file)
+                                                .size(240)
+                                                .crossfade(false)
+                                                .build()
+                                        }
                                         AsyncImage(
-                                            model = entry.file,
+                                            model = thumbReq,
                                             contentDescription = entry.name,
                                             contentScale = ContentScale.Crop,
                                             modifier = Modifier.fillMaxSize()
@@ -342,8 +347,15 @@ fun CategoryBrowserDialog(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     if (entry.category == FileCategory.IMAGE || entry.category == FileCategory.VIDEO) {
+                                        val thumbReq = remember(entry.path) {
+                                            ImageRequest.Builder(context)
+                                                .data(entry.file)
+                                                .size(120)
+                                                .crossfade(false)
+                                                .build()
+                                        }
                                         AsyncImage(
-                                            model = entry.file,
+                                            model = thumbReq,
                                             contentDescription = null,
                                             contentScale = ContentScale.Crop,
                                             modifier = Modifier
@@ -426,7 +438,6 @@ fun CategoryBrowserDialog(
                             }
                         }
                     }
-                }
             }
         }
     }

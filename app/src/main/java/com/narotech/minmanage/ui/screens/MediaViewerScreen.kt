@@ -18,8 +18,10 @@ import android.webkit.WebViewClient
 import android.widget.VideoView
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -98,8 +100,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.FileProvider
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
@@ -166,37 +166,30 @@ fun MediaViewerDialog(
         }
     }
 
-    val isMediaPlayer = category == FileCategory.IMAGE || category == FileCategory.VIDEO || category == FileCategory.AUDIO
+    val isDarkTheme = MaterialTheme.colorScheme.background.red < 0.2f
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
     ) {
-        Box(modifier = Modifier.fillMaxSize()) {
-            // Nano Banana ambient theme-matching background for preview & player
-            if (isMediaPlayer) {
-                Image(
-                    painter = painterResource(id = R.drawable.player_bg),
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
-                )
-            } else {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(MaterialTheme.colorScheme.surface)
-                )
-            }
+        // Theme-matching Nano Banana ambient background
+        Image(
+            painter = painterResource(id = if (isDarkTheme) R.drawable.player_bg else R.drawable.cleanup_hero_bg),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            alpha = if (isDarkTheme) 0.9f else 0.35f,
+            modifier = Modifier.fillMaxSize()
+        )
 
-            val fgColor = if (isMediaPlayer) Color.White else MaterialTheme.colorScheme.onSurface
+        val fgColor = MaterialTheme.colorScheme.onBackground
 
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .statusBarsPadding()
-                    .navigationBarsPadding()
-            ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+        ) {
                 // Top Bar
                 Row(
                     modifier = Modifier
@@ -262,14 +255,15 @@ fun MediaViewerDialog(
                     }
                 }
 
-                // Fluid Bottom Action Modal Bar: Share | Edit | Delete | More (3-dot)
+                // Fluid Theme-Matching Bottom Action Modal Bar: Share | Edit | Delete | More (3-dot)
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                        .padding(horizontal = 16.dp, vertical = 12.dp)
+                        .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(22.dp)),
                     shape = RoundedCornerShape(22.dp),
-                    color = if (isMediaPlayer) Color(0xCC111A2E) else MaterialTheme.colorScheme.surfaceVariant,
-                    shadowElevation = 8.dp
+                    color = MaterialTheme.colorScheme.surface,
+                    shadowElevation = 10.dp
                 ) {
                     Row(
                         modifier = Modifier
@@ -320,7 +314,6 @@ fun MediaViewerDialog(
                     }
                 }
             }
-        }
     }
 
     // Theme-matching fluid Bottom Sheet for 3-dot Actions
@@ -504,17 +497,25 @@ private fun ViewerBottomAction(
 
 @Composable
 private fun ZoomableImageContent(file: File, versionKey: Int) {
-    val context = LocalContext.current
     var scale by remember(file, versionKey) { mutableFloatStateOf(1f) }
     var offset by remember(file, versionKey) { mutableStateOf(Offset.Zero) }
+    var decodedBitmap by remember(file, versionKey) { mutableStateOf<Bitmap?>(null) }
 
-    val request = remember(file, versionKey) {
-        ImageRequest.Builder(context)
-            .data(file)
-            .memoryCacheKey("${file.absolutePath}_$versionKey")
-            .diskCacheKey("${file.absolutePath}_$versionKey")
-            .crossfade(true)
-            .build()
+    LaunchedEffect(file, versionKey) {
+        decodedBitmap = withContext(Dispatchers.IO) {
+            try {
+                val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeFile(file.absolutePath, opts)
+                var sample = 1
+                while (opts.outWidth / sample > 2048 || opts.outHeight / sample > 2048) {
+                    sample *= 2
+                }
+                val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sample }
+                BitmapFactory.decodeFile(file.absolutePath, decodeOpts)
+            } catch (_: Exception) {
+                null
+            }
+        }
     }
 
     Box(
@@ -532,19 +533,39 @@ private fun ZoomableImageContent(file: File, versionKey: Int) {
             },
         contentAlignment = Alignment.Center
     ) {
-        AsyncImage(
-            model = request,
-            contentDescription = file.name,
-            contentScale = ContentScale.Fit,
-            modifier = Modifier
-                .fillMaxSize()
-                .graphicsLayer(
-                    scaleX = scale,
-                    scaleY = scale,
-                    translationX = offset.x,
-                    translationY = offset.y
-                )
-        )
+        val bmp = decodedBitmap
+        if (bmp != null) {
+            Image(
+                bitmap = bmp.asImageBitmap(),
+                contentDescription = file.name,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer(
+                        scaleX = scale,
+                        scaleY = scale,
+                        translationX = offset.x,
+                        translationY = offset.y
+                    )
+            )
+        } else {
+            AsyncImage(
+                model = ImageRequest.Builder(LocalContext.current)
+                    .data(file)
+                    .size(1440)
+                    .build(),
+                contentDescription = file.name,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer(
+                        scaleX = scale,
+                        scaleY = scale,
+                        translationX = offset.x,
+                        translationY = offset.y
+                    )
+            )
+        }
     }
 }
 
@@ -718,14 +739,14 @@ private fun MusicPlayerContent(
         Text(
             text = file.nameWithoutExtension,
             style = MaterialTheme.typography.titleLarge,
-            color = Color.White,
+            color = MaterialTheme.colorScheme.onBackground,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis
         )
         Text(
             text = formatBytes(file.length()),
             style = MaterialTheme.typography.bodySmall,
-            color = Color.White.copy(alpha = 0.72f)
+            color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         Spacer(modifier = Modifier.height(24.dp))
         Slider(
@@ -737,8 +758,8 @@ private fun MusicPlayerContent(
             }
         )
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(formatMs(positionMs), style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.8f))
-            Text(formatMs(durationMs), style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.8f))
+            Text(formatMs(positionMs), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(formatMs(durationMs), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Spacer(modifier = Modifier.height(20.dp))
         Row(
@@ -749,7 +770,7 @@ private fun MusicPlayerContent(
                 onClick = { if (currentIdx > 0) onSelectTrack(playlist[currentIdx - 1]) },
                 enabled = currentIdx > 0
             ) {
-                Icon(Icons.Outlined.SkipPrevious, contentDescription = "Previous", tint = Color.White, modifier = Modifier.size(32.dp))
+                Icon(Icons.Outlined.SkipPrevious, contentDescription = "Previous", tint = MaterialTheme.colorScheme.onBackground, modifier = Modifier.size(32.dp))
             }
             Box(
                 contentAlignment = Alignment.Center,
@@ -779,7 +800,7 @@ private fun MusicPlayerContent(
                 onClick = { if (currentIdx in 0 until playlist.lastIndex) onSelectTrack(playlist[currentIdx + 1]) },
                 enabled = currentIdx in 0 until playlist.lastIndex
             ) {
-                Icon(Icons.Outlined.SkipNext, contentDescription = "Next", tint = Color.White, modifier = Modifier.size(32.dp))
+                Icon(Icons.Outlined.SkipNext, contentDescription = "Next", tint = MaterialTheme.colorScheme.onBackground, modifier = Modifier.size(32.dp))
             }
         }
     }
