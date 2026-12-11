@@ -300,6 +300,9 @@ fun RecycleBinDialog(
     onClose: () -> Unit
 ) {
     val totalBytes = items.sumOf { it.sizeBytes }
+    var confirmEmpty by remember { mutableStateOf(false) }
+    var confirmPermanentItem by remember { mutableStateOf<RecycleBinEntity?>(null) }
+
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             Column(modifier = Modifier.fillMaxSize()) {
@@ -319,7 +322,7 @@ fun RecycleBinDialog(
                         )
                     }
                     if (items.isNotEmpty()) {
-                        TextButton(onClick = onEmptyBin) { Text("Empty Bin") }
+                        TextButton(onClick = { confirmEmpty = true }) { Text("Empty Bin") }
                     }
                 }
 
@@ -356,7 +359,7 @@ fun RecycleBinDialog(
                                     IconButton(onClick = { onRestore(item) }) {
                                         Icon(Icons.Outlined.RestoreFromTrash, contentDescription = "Restore", tint = MaterialTheme.colorScheme.primary)
                                     }
-                                    IconButton(onClick = { onDeleteForever(item) }) {
+                                    IconButton(onClick = { confirmPermanentItem = item }) {
                                         Icon(Icons.Outlined.DeleteOutline, contentDescription = "Delete Forever", tint = MaterialTheme.colorScheme.error)
                                     }
                                 }
@@ -366,6 +369,41 @@ fun RecycleBinDialog(
                 }
             }
         }
+    }
+
+    if (confirmEmpty) {
+        AlertDialog(
+            onDismissRequest = { confirmEmpty = false },
+            title = { Text("Empty Recycle Bin?") },
+            text = { Text("All ${items.size} item(s) will be permanently deleted and cannot be recovered.") },
+            confirmButton = {
+                Button(onClick = {
+                    confirmEmpty = false
+                    onEmptyBin()
+                }) { Text("Empty Bin") }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmEmpty = false }) { Text("Cancel") }
+            }
+        )
+    }
+
+    confirmPermanentItem?.let { item ->
+        AlertDialog(
+            onDismissRequest = { confirmPermanentItem = null },
+            title = { Text("Delete permanently?") },
+            text = { Text("\"${item.name}\" will be permanently deleted and cannot be recovered.") },
+            confirmButton = {
+                Button(onClick = {
+                    val target = item
+                    confirmPermanentItem = null
+                    onDeleteForever(target)
+                }) { Text("Delete Forever") }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmPermanentItem = null }) { Text("Cancel") }
+            }
+        )
     }
 }
 

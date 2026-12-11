@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -29,6 +30,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -46,24 +49,35 @@ fun FloatingCircleBottomNavBar(
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        color = MaterialTheme.colorScheme.surface,
-        shadowElevation = 10.dp
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(Color.Transparent)
+            .navigationBarsPadding()
+            .height(84.dp)
+            .graphicsLayer { clip = false }
     ) {
+        // White bottom bar occupying lower 64.dp so the top 20.dp is completely unclipped for the floating circle
+        Surface(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .height(64.dp),
+            color = MaterialTheme.colorScheme.surface,
+            shadowElevation = 12.dp
+        ) {}
+
         Row(
             modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .height(68.dp)
+                .fillMaxSize()
                 .padding(horizontal = 8.dp),
             horizontalArrangement = Arrangement.SpaceAround,
-            verticalAlignment = Alignment.CenterVertically
+            verticalAlignment = Alignment.Bottom
         ) {
             tabs.forEachIndexed { index, tab ->
                 val selected = index == selectedIndex
                 val lift by animateDpAsState(
-                    targetValue = if (selected) (-16).dp else 0.dp,
+                    targetValue = if (selected) (-6).dp else 0.dp,
                     animationSpec = spring(dampingRatio = 0.72f, stiffness = 420f),
                     label = "nav_lift_$index"
                 )
@@ -76,9 +90,9 @@ fun FloatingCircleBottomNavBar(
                             indication = null,
                             onClick = { onSelect(index) }
                         )
-                        .padding(vertical = 4.dp),
+                        .padding(bottom = 8.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
+                    verticalArrangement = Arrangement.Bottom
                 ) {
                     if (selected) {
                         Box(
@@ -86,7 +100,7 @@ fun FloatingCircleBottomNavBar(
                             modifier = Modifier
                                 .offset(y = lift)
                                 .size(50.dp)
-                                .shadow(elevation = 6.dp, shape = CircleShape)
+                                .shadow(elevation = 8.dp, shape = CircleShape)
                                 .clip(CircleShape)
                                 .background(MaterialTheme.colorScheme.surface)
                                 .border(
@@ -106,8 +120,7 @@ fun FloatingCircleBottomNavBar(
                             text = tab.title,
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.offset(y = (-8).dp)
+                            color = MaterialTheme.colorScheme.primary
                         )
                     } else {
                         Icon(

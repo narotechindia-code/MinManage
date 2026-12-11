@@ -1,5 +1,6 @@
 package com.narotech.minmanage.ui.screens
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -31,12 +32,14 @@ import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.PieChart
 import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material.icons.outlined.Unarchive
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -48,11 +51,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.narotech.minmanage.R
 import com.narotech.minmanage.filesystem.FileEntry
 import com.narotech.minmanage.filesystem.FileOperations
 import com.narotech.minmanage.permissions.PermissionManager
@@ -93,6 +99,7 @@ fun CleanUpScreen(
     var showDuplicateFinder by remember { mutableStateOf(false) }
     var showBatchRename by remember { mutableStateOf(false) }
     var showEncryptionDialog by remember { mutableStateOf(false) }
+    var confirmCleanEmpty by remember { mutableStateOf(false) }
 
     val duplicateSavings = duplicates.sumOf { it.sizeBytes * (it.files.size - 1).coerceAtLeast(0) }
     val reclaimableBytes = recycleBinBytes + duplicateSavings
@@ -112,63 +119,62 @@ fun CleanUpScreen(
             )
         }
 
-        // CleanUp Hero Card
+        // CleanUp Hero Card with Nano Banana wave backdrop
         item {
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(20.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
             ) {
-                Column(modifier = Modifier.padding(18.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier
-                                .size(48.dp)
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(MaterialTheme.colorScheme.primary)
-                        ) {
-                            Icon(Icons.Outlined.CleaningServices, null, tint = Color.White, modifier = Modifier.size(26.dp))
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    Image(
+                        painter = painterResource(id = R.drawable.cleanup_hero_bg),
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        alpha = 0.35f,
+                        modifier = Modifier.matchParentSize()
+                    )
+                    Column(modifier = Modifier.padding(18.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(MaterialTheme.colorScheme.primary)
+                            ) {
+                                Icon(Icons.Outlined.CleaningServices, null, tint = Color.White, modifier = Modifier.size(26.dp))
+                            }
+                            Spacer(modifier = Modifier.width(14.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = if (reclaimableBytes > 0) "${formatBytes(reclaimableBytes)} Reclaimable" else "Smart Storage CleanUp",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = "Remove empty folders, duplicates, APKs & trash",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                         }
-                        Spacer(modifier = Modifier.width(14.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = if (reclaimableBytes > 0) "${formatBytes(reclaimableBytes)} Reclaimable" else "Smart Storage CleanUp",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                text = "Remove empty folders, duplicates, APKs & trash",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(14.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Button(
-                            onClick = {
-                                scope.launch {
-                                    val removed = withContext(Dispatchers.IO) {
-                                        cleanEmptyFolders(android.os.Environment.getExternalStorageDirectory())
-                                    }
-                                    onShowToast(
-                                        if (removed > 0) "Cleaned $removed empty folder(s)" else "No empty folders found"
-                                    )
-                                    onRefreshDir()
-                                }
-                            },
-                            shape = RoundedCornerShape(50),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Text("Clean Empty Folders")
-                        }
-                        Button(
-                            onClick = onOpenRecycleBin,
-                            shape = RoundedCornerShape(50),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Text("Recycle Bin")
+                        Spacer(modifier = Modifier.height(14.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Button(
+                                onClick = { confirmCleanEmpty = true },
+                                shape = RoundedCornerShape(50),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text("Clean Empty")
+                            }
+                            Button(
+                                onClick = onOpenRecycleBin,
+                                shape = RoundedCornerShape(50),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text("Recycle Bin")
+                            }
                         }
                     }
                 }
@@ -374,6 +380,31 @@ fun CleanUpScreen(
                 onEncryptFiles(files, outFile, pwd)
             },
             onDismiss = { showEncryptionDialog = false }
+        )
+    }
+
+    if (confirmCleanEmpty) {
+        AlertDialog(
+            onDismissRequest = { confirmCleanEmpty = false },
+            title = { Text("Clean Empty Folders?") },
+            text = { Text("MinManage will scan shared storage and remove empty directories (excluding Android system folders).") },
+            confirmButton = {
+                Button(onClick = {
+                    confirmCleanEmpty = false
+                    scope.launch {
+                        val removed = withContext(Dispatchers.IO) {
+                            cleanEmptyFolders(android.os.Environment.getExternalStorageDirectory())
+                        }
+                        onShowToast(
+                            if (removed > 0) "Cleaned $removed empty folder(s)" else "No empty folders found"
+                        )
+                        onRefreshDir()
+                    }
+                }) { Text("Clean Now") }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmCleanEmpty = false }) { Text("Cancel") }
+            }
         )
     }
 }

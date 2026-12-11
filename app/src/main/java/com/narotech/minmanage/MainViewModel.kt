@@ -425,14 +425,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _categoryBrowserCategory.value = category
         viewModelScope.launch {
             _isCategoryLoading.value = true
-            val root = Environment.getExternalStorageDirectory()
-            _categoryBrowserItems.value = FileOperations.searchFiles(
-                rootDir = root,
-                query = "",
-                filterCategory = category,
-                showHidden = settings.value.showHiddenFiles,
-                maxResults = 400
-            )
+            _categoryBrowserItems.value = StorageHelper.queryCategoryFiles(context, category)
             _isCategoryLoading.value = false
         }
     }

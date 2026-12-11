@@ -18,6 +18,7 @@ import android.webkit.WebViewClient
 import android.widget.VideoView
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -37,6 +38,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.RotateRight
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.outlined.CenterFocusStrong
@@ -48,22 +50,21 @@ import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.FileCopy
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.MoreVert
-import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Print
-import androidx.compose.material.icons.outlined.RotateRight
 import androidx.compose.material.icons.outlined.Save
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.SkipNext
 import androidx.compose.material.icons.outlined.SkipPrevious
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
@@ -87,10 +88,13 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -98,7 +102,9 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.FileProvider
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import com.narotech.minmanage.ClipboardMode
+import com.narotech.minmanage.R
 import com.narotech.minmanage.filesystem.FileOperations
 import com.narotech.minmanage.ui.components.FileCategory
 import com.narotech.minmanage.ui.components.classifyFile
@@ -122,6 +128,7 @@ private data class FileDetailedInfo(
     val resolution: String?
 )
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MediaViewerDialog(
     initialFile: File,
@@ -139,15 +146,16 @@ fun MediaViewerDialog(
     var currentFile by remember(initialFile) { mutableStateOf(initialFile) }
     val category = remember(currentFile) { classifyFile(currentFile.name, false) }
 
-    var menuExpanded by remember { mutableStateOf(false) }
+    var showMoreSheet by remember { mutableStateOf(false) }
     var showInfoDialog by remember { mutableStateOf(false) }
     var showRenameDialog by remember { mutableStateOf(false) }
+    var confirmDelete by remember { mutableStateOf(false) }
     var isEditingText by remember { mutableStateOf(false) }
     var imageVersion by remember { mutableIntStateOf(0) }
 
     var textContent by remember(currentFile) { mutableStateOf("") }
     LaunchedEffect(currentFile, category) {
-        if (category == FileCategory.DOCUMENT) {
+        if (category == FileCategory.DOCUMENT || category == FileCategory.OTHER) {
             textContent = withContext(Dispatchers.IO) {
                 try {
                     currentFile.readText().take(200_000)
@@ -158,20 +166,30 @@ fun MediaViewerDialog(
         }
     }
 
+    val isMediaPlayer = category == FileCategory.IMAGE || category == FileCategory.VIDEO || category == FileCategory.AUDIO
+
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
-        Surface(
-            modifier = Modifier.fillMaxSize(),
-            color = if (category == FileCategory.IMAGE || category == FileCategory.VIDEO) {
-                Color(0xFF0B1120)
+        Box(modifier = Modifier.fillMaxSize()) {
+            // Nano Banana ambient theme-matching background for preview & player
+            if (isMediaPlayer) {
+                Image(
+                    painter = painterResource(id = R.drawable.player_bg),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
             } else {
-                MaterialTheme.colorScheme.surface
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.surface)
+                )
             }
-        ) {
-            val isDarkViewer = category == FileCategory.IMAGE || category == FileCategory.VIDEO
-            val fgColor = if (isDarkViewer) Color.White else MaterialTheme.colorScheme.onSurface
+
+            val fgColor = if (isMediaPlayer) Color.White else MaterialTheme.colorScheme.onSurface
 
             Column(
                 modifier = Modifier
@@ -179,7 +197,7 @@ fun MediaViewerDialog(
                     .statusBarsPadding()
                     .navigationBarsPadding()
             ) {
-                // Top Bar with 3-Dot Actions Menu
+                // Top Bar
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -215,103 +233,8 @@ fun MediaViewerDialog(
                             Icon(Icons.Outlined.Save, contentDescription = "Save", tint = fgColor)
                         }
                     }
-                    Box {
-                        IconButton(onClick = { menuExpanded = true }) {
-                            Icon(Icons.Outlined.MoreVert, contentDescription = "More", tint = fgColor)
-                        }
-                        DropdownMenu(
-                            expanded = menuExpanded,
-                            onDismissRequest = { menuExpanded = false }
-                        ) {
-                            DropdownMenuItem(
-                                leadingIcon = { Icon(Icons.Outlined.Info, null) },
-                                text = { Text("Information") },
-                                onClick = {
-                                    menuExpanded = false
-                                    showInfoDialog = true
-                                }
-                            )
-                            DropdownMenuItem(
-                                leadingIcon = { Icon(Icons.Outlined.Archive, null) },
-                                text = { Text("Compress") },
-                                onClick = {
-                                    menuExpanded = false
-                                    onDismiss()
-                                    onCompress(listOf(currentFile))
-                                }
-                            )
-                            if (category == FileCategory.IMAGE) {
-                                DropdownMenuItem(
-                                    leadingIcon = { Icon(Icons.Outlined.CenterFocusStrong, null) },
-                                    text = { Text("Google Lens") },
-                                    onClick = {
-                                        menuExpanded = false
-                                        launchGoogleLens(context, currentFile, onShowToast)
-                                    }
-                                )
-                                DropdownMenuItem(
-                                    leadingIcon = { Icon(Icons.Outlined.RotateRight, null) },
-                                    text = { Text("Rotate 90°") },
-                                    onClick = {
-                                        menuExpanded = false
-                                        scope.launch {
-                                            val ok = rotateImageFile(currentFile)
-                                            if (ok) {
-                                                imageVersion++
-                                                onShowToast("Rotated and saved")
-                                            } else {
-                                                onShowToast("Could not rotate image")
-                                            }
-                                        }
-                                    }
-                                )
-                            }
-                            DropdownMenuItem(
-                                leadingIcon = { Icon(Icons.Outlined.ContentCopy, null) },
-                                text = { Text("Copy") },
-                                onClick = {
-                                    menuExpanded = false
-                                    onCopyOrMove(listOf(currentFile), ClipboardMode.COPY)
-                                    onDismiss()
-                                }
-                            )
-                            DropdownMenuItem(
-                                leadingIcon = { Icon(Icons.Outlined.ContentCut, null) },
-                                text = { Text("Move") },
-                                onClick = {
-                                    menuExpanded = false
-                                    onCopyOrMove(listOf(currentFile), ClipboardMode.CUT)
-                                    onDismiss()
-                                }
-                            )
-                            DropdownMenuItem(
-                                leadingIcon = { Icon(Icons.Outlined.FileCopy, null) },
-                                text = { Text("Duplicate") },
-                                onClick = {
-                                    menuExpanded = false
-                                    scope.launch {
-                                        val ok = duplicateFile(currentFile)
-                                        onShowToast(if (ok) "Duplicated ${currentFile.name}" else "Duplicate failed")
-                                    }
-                                }
-                            )
-                            DropdownMenuItem(
-                                leadingIcon = { Icon(Icons.Outlined.DriveFileRenameOutline, null) },
-                                text = { Text("Rename") },
-                                onClick = {
-                                    menuExpanded = false
-                                    showRenameDialog = true
-                                }
-                            )
-                            DropdownMenuItem(
-                                leadingIcon = { Icon(Icons.Outlined.Print, null) },
-                                text = { Text("Print") },
-                                onClick = {
-                                    menuExpanded = false
-                                    printFile(context, currentFile, category, textContent, onShowToast)
-                                }
-                            )
-                        }
+                    IconButton(onClick = { showMoreSheet = true }) {
+                        Icon(Icons.Outlined.MoreVert, contentDescription = "More", tint = fgColor)
                     }
                 }
 
@@ -324,7 +247,7 @@ fun MediaViewerDialog(
                 ) {
                     when (category) {
                         FileCategory.IMAGE -> ZoomableImageContent(currentFile, imageVersion)
-                        FileCategory.VIDEO -> VideoPlayerContent(currentFile)
+                        FileCategory.VIDEO -> VideoPlayerContent(currentFile, onShowToast)
                         FileCategory.AUDIO -> MusicPlayerContent(
                             file = currentFile,
                             playlist = playlist.filter { classifyFile(it.name, false) == FileCategory.AUDIO },
@@ -339,52 +262,143 @@ fun MediaViewerDialog(
                     }
                 }
 
-                // Bottom Action Bar: Share | Edit | Delete
-                Row(
+                // Fluid Bottom Action Modal Bar: Share | Edit | Delete | More (3-dot)
+                Surface(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(if (isDarkViewer) Color(0xFF111A2E) else MaterialTheme.colorScheme.surfaceVariant)
-                        .padding(vertical = 8.dp, horizontal = 24.dp),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
-                    verticalAlignment = Alignment.CenterVertically
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    shape = RoundedCornerShape(22.dp),
+                    color = if (isMediaPlayer) Color(0xCC111A2E) else MaterialTheme.colorScheme.surfaceVariant,
+                    shadowElevation = 8.dp
                 ) {
-                    ViewerBottomAction(
-                        icon = Icons.Outlined.Share,
-                        label = "Share",
-                        tint = fgColor,
-                        onClick = { FileOperations.shareFiles(context, listOf(currentFile)) }
-                    )
-                    ViewerBottomAction(
-                        icon = Icons.Outlined.Edit,
-                        label = if (isEditingText) "Done" else "Edit",
-                        tint = fgColor,
-                        onClick = {
-                            if (category == FileCategory.DOCUMENT || category == FileCategory.OTHER) {
-                                isEditingText = !isEditingText
-                            } else {
-                                val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", currentFile)
-                                val editIntent = Intent(Intent.ACTION_EDIT).apply {
-                                    setDataAndType(uri, FileOperations.getMimeType(currentFile))
-                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
-                                }
-                                try {
-                                    context.startActivity(Intent.createChooser(editIntent, "Edit ${currentFile.name}"))
-                                } catch (_: Exception) {
-                                    onShowToast("No external editor found")
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 8.dp, horizontal = 12.dp),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        ViewerBottomAction(
+                            icon = Icons.Outlined.Share,
+                            label = "Share",
+                            tint = fgColor,
+                            onClick = { FileOperations.shareFiles(context, listOf(currentFile)) }
+                        )
+                        ViewerBottomAction(
+                            icon = Icons.Outlined.Edit,
+                            label = if (isEditingText) "Done" else "Edit",
+                            tint = fgColor,
+                            onClick = {
+                                if (category == FileCategory.DOCUMENT || category == FileCategory.OTHER) {
+                                    isEditingText = !isEditingText
+                                } else {
+                                    val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", currentFile)
+                                    val editIntent = Intent(Intent.ACTION_EDIT).apply {
+                                        setDataAndType(uri, FileOperations.getMimeType(currentFile))
+                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+                                    }
+                                    try {
+                                        context.startActivity(Intent.createChooser(editIntent, "Edit ${currentFile.name}"))
+                                    } catch (_: Exception) {
+                                        onShowToast("No external editor found")
+                                    }
                                 }
                             }
-                        }
-                    )
-                    ViewerBottomAction(
-                        icon = Icons.Outlined.DeleteOutline,
-                        label = "Delete",
-                        tint = MaterialTheme.colorScheme.error,
-                        onClick = {
-                            onDelete(listOf(currentFile))
-                            onDismiss()
-                        }
-                    )
+                        )
+                        ViewerBottomAction(
+                            icon = Icons.Outlined.DeleteOutline,
+                            label = "Delete",
+                            tint = MaterialTheme.colorScheme.error,
+                            onClick = { confirmDelete = true }
+                        )
+                        ViewerBottomAction(
+                            icon = Icons.Outlined.MoreVert,
+                            label = "More",
+                            tint = fgColor,
+                            onClick = { showMoreSheet = true }
+                        )
+                    }
                 }
+            }
+        }
+    }
+
+    // Theme-matching fluid Bottom Sheet for 3-dot Actions
+    if (showMoreSheet) {
+        ModalBottomSheet(
+            onDismissRequest = { showMoreSheet = false },
+            containerColor = MaterialTheme.colorScheme.surface,
+            contentColor = MaterialTheme.colorScheme.onSurface
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp)
+            ) {
+                Text(
+                    text = currentFile.name,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Spacer(modifier = Modifier.height(4.dp))
+
+                BottomSheetMenuItem(Icons.Outlined.Info, "Information") {
+                    showMoreSheet = false
+                    showInfoDialog = true
+                }
+                BottomSheetMenuItem(Icons.Outlined.Archive, "Compress") {
+                    showMoreSheet = false
+                    onDismiss()
+                    onCompress(listOf(currentFile))
+                }
+                if (category == FileCategory.IMAGE) {
+                    BottomSheetMenuItem(Icons.Outlined.CenterFocusStrong, "Google Lens") {
+                        showMoreSheet = false
+                        launchGoogleLens(context, currentFile, onShowToast)
+                    }
+                    BottomSheetMenuItem(Icons.AutoMirrored.Outlined.RotateRight, "Rotate 90°") {
+                        showMoreSheet = false
+                        scope.launch {
+                            val ok = rotateImageFile(currentFile)
+                            if (ok) {
+                                imageVersion++
+                                onShowToast("Rotated and saved")
+                            } else {
+                                onShowToast("Could not rotate image")
+                            }
+                        }
+                    }
+                }
+                BottomSheetMenuItem(Icons.Outlined.ContentCut, "Move") {
+                    showMoreSheet = false
+                    onCopyOrMove(listOf(currentFile), ClipboardMode.CUT)
+                    onDismiss()
+                }
+                BottomSheetMenuItem(Icons.Outlined.ContentCopy, "Copy") {
+                    showMoreSheet = false
+                    onCopyOrMove(listOf(currentFile), ClipboardMode.COPY)
+                    onDismiss()
+                }
+                BottomSheetMenuItem(Icons.Outlined.FileCopy, "Duplicate") {
+                    showMoreSheet = false
+                    scope.launch {
+                        val ok = duplicateFile(currentFile)
+                        onShowToast(if (ok) "Duplicated ${currentFile.name}" else "Duplicate failed")
+                    }
+                }
+                BottomSheetMenuItem(Icons.Outlined.DriveFileRenameOutline, "Rename") {
+                    showMoreSheet = false
+                    showRenameDialog = true
+                }
+                BottomSheetMenuItem(Icons.Outlined.Print, "Print") {
+                    showMoreSheet = false
+                    printFile(context, currentFile, category, textContent, onShowToast)
+                }
+                Spacer(modifier = Modifier.height(16.dp))
             }
         }
     }
@@ -427,11 +441,50 @@ fun MediaViewerDialog(
             onDismiss = { showRenameDialog = false }
         )
     }
+
+    if (confirmDelete) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            title = { Text("Delete ${currentFile.name}?") },
+            text = { Text("This file will be moved to MinManage Recycle Bin so you can restore it later.") },
+            confirmButton = {
+                Button(onClick = {
+                    confirmDelete = false
+                    onDelete(listOf(currentFile))
+                    onDismiss()
+                }) { Text("Move to Bin") }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDelete = false }) { Text("Cancel") }
+            }
+        )
+    }
+}
+
+@Composable
+private fun BottomSheetMenuItem(
+    icon: ImageVector,
+    label: String,
+    tint: Color = MaterialTheme.colorScheme.onSurface,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
+        Spacer(modifier = Modifier.width(14.dp))
+        Text(label, style = MaterialTheme.typography.bodyLarge, color = tint)
+    }
 }
 
 @Composable
 private fun ViewerBottomAction(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    icon: ImageVector,
     label: String,
     tint: Color,
     onClick: () -> Unit
@@ -440,19 +493,29 @@ private fun ViewerBottomAction(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier
             .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 4.dp)
     ) {
-        IconButton(onClick = onClick) {
-            Icon(icon, contentDescription = label, tint = tint)
-        }
+        Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(22.dp))
+        Spacer(modifier = Modifier.height(2.dp))
         Text(text = label, style = MaterialTheme.typography.labelSmall, color = tint)
     }
 }
 
 @Composable
 private fun ZoomableImageContent(file: File, versionKey: Int) {
+    val context = LocalContext.current
     var scale by remember(file, versionKey) { mutableFloatStateOf(1f) }
     var offset by remember(file, versionKey) { mutableStateOf(Offset.Zero) }
+
+    val request = remember(file, versionKey) {
+        ImageRequest.Builder(context)
+            .data(file)
+            .memoryCacheKey("${file.absolutePath}_$versionKey")
+            .diskCacheKey("${file.absolutePath}_$versionKey")
+            .crossfade(true)
+            .build()
+    }
 
     Box(
         modifier = Modifier
@@ -470,7 +533,7 @@ private fun ZoomableImageContent(file: File, versionKey: Int) {
         contentAlignment = Alignment.Center
     ) {
         AsyncImage(
-            model = "${file.absolutePath}?v=$versionKey",
+            model = request,
             contentDescription = file.name,
             contentScale = ContentScale.Fit,
             modifier = Modifier
@@ -486,18 +549,30 @@ private fun ZoomableImageContent(file: File, versionKey: Int) {
 }
 
 @Composable
-private fun VideoPlayerContent(file: File) {
+private fun VideoPlayerContent(file: File, onShowToast: (String) -> Unit) {
+    val context = LocalContext.current
     var videoViewRef by remember { mutableStateOf<VideoView?>(null) }
     var isPlaying by remember { mutableStateOf(true) }
     var positionMs by remember { mutableLongStateOf(0L) }
     var durationMs by remember { mutableLongStateOf(0L) }
 
+    val videoUri = remember(file) {
+        try {
+            FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+        } catch (_: Exception) {
+            Uri.fromFile(file)
+        }
+    }
+
     LaunchedEffect(isPlaying, videoViewRef) {
         while (true) {
             videoViewRef?.let { vv ->
-                if (vv.duration > 0) durationMs = vv.duration.toLong()
-                positionMs = vv.currentPosition.toLong()
-                isPlaying = vv.isPlaying
+                try {
+                    if (vv.duration > 0) durationMs = vv.duration.toLong()
+                    positionMs = vv.currentPosition.toLong()
+                    isPlaying = vv.isPlaying
+                } catch (_: Exception) {
+                }
             }
             delay(350L)
         }
@@ -507,12 +582,17 @@ private fun VideoPlayerContent(file: File) {
         AndroidView(
             factory = { ctx ->
                 VideoView(ctx).apply {
-                    setVideoURI(Uri.fromFile(file))
+                    setVideoURI(videoUri)
                     setOnPreparedListener { mp ->
                         mp.isLooping = false
                         durationMs = mp.duration.toLong()
+                        requestFocus()
                         start()
                         isPlaying = true
+                    }
+                    setOnErrorListener { _, _, _ ->
+                        onShowToast("Unable to play video with built-in player")
+                        true
                     }
                     videoViewRef = this
                 }
@@ -626,31 +706,26 @@ private fun MusicPlayerContent(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        Box(
-            contentAlignment = Alignment.Center,
+        Image(
+            painter = painterResource(id = R.drawable.music_art),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
             modifier = Modifier
-                .size(160.dp)
+                .size(180.dp)
                 .clip(RoundedCornerShape(32.dp))
-                .background(MaterialTheme.colorScheme.primaryContainer)
-        ) {
-            Icon(
-                Icons.Outlined.MusicNote,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(72.dp)
-            )
-        }
+        )
         Spacer(modifier = Modifier.height(24.dp))
         Text(
             text = file.nameWithoutExtension,
             style = MaterialTheme.typography.titleLarge,
+            color = Color.White,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis
         )
         Text(
             text = formatBytes(file.length()),
             style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            color = Color.White.copy(alpha = 0.72f)
         )
         Spacer(modifier = Modifier.height(24.dp))
         Slider(
@@ -662,8 +737,8 @@ private fun MusicPlayerContent(
             }
         )
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(formatMs(positionMs), style = MaterialTheme.typography.labelSmall)
-            Text(formatMs(durationMs), style = MaterialTheme.typography.labelSmall)
+            Text(formatMs(positionMs), style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.8f))
+            Text(formatMs(durationMs), style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.8f))
         }
         Spacer(modifier = Modifier.height(20.dp))
         Row(
@@ -671,12 +746,10 @@ private fun MusicPlayerContent(
             horizontalArrangement = Arrangement.spacedBy(24.dp)
         ) {
             IconButton(
-                onClick = {
-                    if (currentIdx > 0) onSelectTrack(playlist[currentIdx - 1])
-                },
+                onClick = { if (currentIdx > 0) onSelectTrack(playlist[currentIdx - 1]) },
                 enabled = currentIdx > 0
             ) {
-                Icon(Icons.Outlined.SkipPrevious, contentDescription = "Previous", modifier = Modifier.size(32.dp))
+                Icon(Icons.Outlined.SkipPrevious, contentDescription = "Previous", tint = Color.White, modifier = Modifier.size(32.dp))
             }
             Box(
                 contentAlignment = Alignment.Center,
@@ -703,12 +776,10 @@ private fun MusicPlayerContent(
                 }
             }
             IconButton(
-                onClick = {
-                    if (currentIdx in 0 until playlist.lastIndex) onSelectTrack(playlist[currentIdx + 1])
-                },
+                onClick = { if (currentIdx in 0 until playlist.lastIndex) onSelectTrack(playlist[currentIdx + 1]) },
                 enabled = currentIdx in 0 until playlist.lastIndex
             ) {
-                Icon(Icons.Outlined.SkipNext, contentDescription = "Next", modifier = Modifier.size(32.dp))
+                Icon(Icons.Outlined.SkipNext, contentDescription = "Next", tint = Color.White, modifier = Modifier.size(32.dp))
             }
         }
     }

@@ -2,6 +2,7 @@ package com.narotech.minmanage.filesystem
 
 import android.content.Context
 import android.content.Intent
+import android.media.MediaScannerConnection
 import android.webkit.MimeTypeMap
 import androidx.core.content.FileProvider
 import com.narotech.minmanage.data.db.MinManageDatabase
@@ -211,20 +212,22 @@ object FileOperations {
         file: File
     ): Boolean = withContext(Dispatchers.IO) {
         try {
+            if (!file.exists()) return@withContext false
             val trashRoot = File(context.getExternalFilesDir(null) ?: context.filesDir, ".recycle_bin")
             trashRoot.mkdirs()
             val trashedFile = File(trashRoot, "${System.currentTimeMillis()}_${file.name}")
             val size = calculateSize(file)
-            val moved = if (file.renameTo(trashedFile)) {
-                true
-            } else {
-                val ok = copyRecursively(file, trashRoot, ConflictPolicy.KEEP_BOTH)
-                if (ok) {
-                    val copied = File(trashRoot, file.name)
-                    copied.renameTo(trashedFile)
+            val isDir = file.isDirectory
+
+            var moved = file.renameTo(trashedFile)
+            if (!moved) {
+                moved = copyFileOrDirDirect(file, trashedFile)
+                if (moved && trashedFile.exists()) {
                     file.deleteRecursively()
-                    true
-                } else false
+                } else {
+                    trashedFile.deleteRecursively()
+                    moved = false
+                }
             }
             if (moved) {
                 val db = MinManageDatabase.getInstance(context)
@@ -233,12 +236,35 @@ object FileOperations {
                         originalPath = file.absolutePath,
                         trashedPath = trashedFile.absolutePath,
                         name = file.name,
-                        isDirectory = trashedFile.isDirectory,
+                        isDirectory = isDir,
                         sizeBytes = size
                     )
                 )
+                MediaScannerConnection.scanFile(context, arrayOf(file.absolutePath), null, null)
             }
             moved
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun copyFileOrDirDirect(src: File, dst: File): Boolean {
+        return try {
+            if (src.isDirectory) {
+                dst.mkdirs()
+                src.listFiles()?.forEach { child ->
+                    if (!copyFileOrDirDirect(child, File(dst, child.name))) return false
+                }
+                true
+            } else {
+                dst.parentFile?.mkdirs()
+                src.inputStream().use { input ->
+                    dst.outputStream().use { out ->
+                        input.copyTo(out, bufferSize = 64 * 1024)
+                    }
+                }
+                true
+            }
         } catch (_: Exception) {
             false
         }

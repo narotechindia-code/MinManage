@@ -6,6 +6,8 @@ import android.os.Environment
 import android.os.StatFs
 import android.os.storage.StorageManager
 import android.provider.MediaStore
+import com.narotech.minmanage.ui.components.FileCategory
+import com.narotech.minmanage.ui.components.classifyFile
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -191,7 +193,35 @@ object StorageHelper {
         )
     }
 
-    suspend fun findLargeFiles(rootDir: File, minSizeBytes: Long = 20L * 1024 * 1024, limit: Int = 50): List<File> =
+    suspend fun queryCategoryFiles(
+        context: Context,
+        category: FileCategory
+    ): List<FileEntry> = withContext(Dispatchers.IO) {
+        val result = mutableListOf<FileEntry>()
+        try {
+            val projection = arrayOf(
+                MediaStore.Files.FileColumns.DATA,
+                MediaStore.Files.FileColumns.MEDIA_TYPE
+            )
+            val uri = MediaStore.Files.getContentUri("external")
+            val sortOrder = "${MediaStore.Files.FileColumns.DATE_MODIFIED} DESC"
+            context.contentResolver.query(uri, projection, null, null, sortOrder)?.use { cursor ->
+                val dataCol = cursor.getColumnIndexOrThrow(MediaStore.Files.FileColumns.DATA)
+                while (cursor.moveToNext()) {
+                    val path = cursor.getString(dataCol) ?: continue
+                    val file = File(path)
+                    if (!file.exists() || file.isDirectory) continue
+                    if (classifyFile(file.name, false) == category) {
+                        result.add(FileEntry(file))
+                    }
+                }
+            }
+        } catch (_: Exception) {
+        }
+        result
+    }
+
+    suspend fun findLargeFiles(rootDir: File, minSizeBytes: Long = 20L * 1024 * 1024, limit: Int = 100): List<File> =
         withContext(Dispatchers.IO) {
             val found = mutableListOf<File>()
             fun walk(dir: File, depth: Int) {

@@ -4,9 +4,9 @@
     "versionName":  "26.11.12.1",
     "versionCode":  26111201,
     "tag":  "v26.11.12.1",
-    "buildDate":  "2026-12-11T22:27:13+05:30",
+    "buildDate":  "2026-12-11T22:45:32+05:30",
     "apkAsset":  "MinManage-v26.11.12.1.apk",
-    "sha256":  "c705c4387ccbd0def1d78bc81087683fd523ce21d5e73990558c757a9ad56799",
+    "sha256":  "d48fa395a9b75c5502857fcda7a8baf7c4589674ef1eb59766d8019fff9d6634",
     "minSupportedVersion":  "26.11.12.1",
     "downloadUrl":  "https://github.com/narotechindia-code/MinManage/releases/download/v26.11.12.1/MinManage-v26.11.12.1.apk"
 }
