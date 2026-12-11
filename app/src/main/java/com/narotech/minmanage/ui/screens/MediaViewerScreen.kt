@@ -2,8 +2,10 @@ package com.narotech.minmanage.ui.screens
 
 import android.app.Activity
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
 import android.content.pm.ActivityInfo
+import android.media.AudioManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
@@ -26,6 +28,8 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -60,6 +64,8 @@ import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.FileCopy
 import androidx.compose.material.icons.outlined.Flip
 import androidx.compose.material.icons.outlined.Forward10
+import androidx.compose.material.icons.outlined.Fullscreen
+import androidx.compose.material.icons.outlined.FullscreenExit
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Pause
@@ -116,6 +122,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.FileProvider
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.narotech.minmanage.ClipboardMode
@@ -168,6 +177,26 @@ fun MediaViewerDialog(
     var confirmDelete by remember { mutableStateOf(false) }
     var isEditingText by remember { mutableStateOf(false) }
     var imageVersion by remember { mutableIntStateOf(0) }
+    var isVideoFullscreen by remember { mutableStateOf(false) }
+
+    DisposableEffect(isVideoFullscreen) {
+        val act = context.findActivity()
+        val window = act?.window
+        if (window != null) {
+            val controller = WindowCompat.getInsetsController(window, window.decorView)
+            if (isVideoFullscreen) {
+                controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                controller.hide(WindowInsetsCompat.Type.systemBars())
+            } else {
+                controller.show(WindowInsetsCompat.Type.systemBars())
+            }
+        }
+        onDispose {
+            if (isVideoFullscreen && window != null) {
+                WindowCompat.getInsetsController(window, window.decorView).show(WindowInsetsCompat.Type.systemBars())
+            }
+        }
+    }
 
     var textContent by remember(currentFile) { mutableStateOf("") }
     LaunchedEffect(currentFile, category) {
@@ -200,47 +229,48 @@ fun MediaViewerDialog(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .statusBarsPadding()
-                .navigationBarsPadding()
+                .then(if (isVideoFullscreen) Modifier else Modifier.statusBarsPadding().navigationBarsPadding())
         ) {
-                // Top Bar
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 8.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    IconButton(onClick = onDismiss) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Close", tint = fgColor)
-                    }
-                    Text(
-                        text = currentFile.name,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = fgColor,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
-                    )
-                    if (isEditingText) {
-                        IconButton(onClick = {
-                            scope.launch {
-                                val ok = withContext(Dispatchers.IO) {
-                                    try {
-                                        currentFile.writeText(textContent)
-                                        true
-                                    } catch (_: Exception) {
-                                        false
-                                    }
-                                }
-                                onShowToast(if (ok) "Saved ${currentFile.name}" else "Save failed")
-                                isEditingText = false
-                            }
-                        }) {
-                            Icon(Icons.Outlined.Save, contentDescription = "Save", tint = fgColor)
+                // Top Bar (hidden during video fullscreen)
+                if (!isVideoFullscreen) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        IconButton(onClick = onDismiss) {
+                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Close", tint = fgColor)
                         }
-                    }
-                    IconButton(onClick = { showMoreSheet = true }) {
-                        Icon(Icons.Outlined.MoreVert, contentDescription = "More", tint = fgColor)
+                        Text(
+                            text = currentFile.name,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = fgColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        if (isEditingText) {
+                            IconButton(onClick = {
+                                scope.launch {
+                                    val ok = withContext(Dispatchers.IO) {
+                                        try {
+                                            currentFile.writeText(textContent)
+                                            true
+                                        } catch (_: Exception) {
+                                            false
+                                        }
+                                    }
+                                    onShowToast(if (ok) "Saved ${currentFile.name}" else "Save failed")
+                                    isEditingText = false
+                                }
+                            }) {
+                                Icon(Icons.Outlined.Save, contentDescription = "Save", tint = fgColor)
+                            }
+                        }
+                        IconButton(onClick = { showMoreSheet = true }) {
+                            Icon(Icons.Outlined.MoreVert, contentDescription = "More", tint = fgColor)
+                        }
                     }
                 }
 
@@ -266,6 +296,7 @@ fun MediaViewerDialog(
                             HorizontalPager(
                                 state = pagerState,
                                 beyondViewportPageCount = 1,
+                                userScrollEnabled = !isVideoFullscreen,
                                 modifier = Modifier.fillMaxSize()
                             ) { page ->
                                 val itemFile = mediaItems[page]
@@ -273,7 +304,12 @@ fun MediaViewerDialog(
                                 if (itemCat == FileCategory.IMAGE) {
                                     ZoomableImageContent(itemFile, imageVersion)
                                 } else {
-                                    VideoPlayerContent(itemFile, onShowToast)
+                                    VideoPlayerContent(
+                                        file = itemFile,
+                                        isFullscreen = isVideoFullscreen,
+                                        onToggleFullscreen = { isVideoFullscreen = !isVideoFullscreen },
+                                        onShowToast = onShowToast
+                                    )
                                 }
                             }
                         }
@@ -291,62 +327,64 @@ fun MediaViewerDialog(
                     }
                 }
 
-                // Fluid Theme-Matching Bottom Action Modal Bar (raised height for comfortable tapping)
-                Surface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 20.dp)
-                        .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(22.dp)),
-                    shape = RoundedCornerShape(22.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    shadowElevation = 10.dp
-                ) {
-                    Row(
+                // Fluid Theme-Matching Bottom Action Modal Bar (hidden during video fullscreen)
+                if (!isVideoFullscreen) {
+                    Surface(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 14.dp, horizontal = 12.dp),
-                        horizontalArrangement = Arrangement.SpaceEvenly,
-                        verticalAlignment = Alignment.CenterVertically
+                            .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 20.dp)
+                            .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(22.dp)),
+                        shape = RoundedCornerShape(22.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        shadowElevation = 10.dp
                     ) {
-                        ViewerBottomAction(
-                            icon = Icons.Outlined.Share,
-                            label = "Share",
-                            tint = fgColor,
-                            onClick = { FileOperations.shareFiles(context, listOf(currentFile)) }
-                        )
-                        ViewerBottomAction(
-                            icon = Icons.Outlined.Edit,
-                            label = if (isEditingText) "Done" else "Edit",
-                            tint = fgColor,
-                            onClick = {
-                                if (category == FileCategory.DOCUMENT || category == FileCategory.OTHER) {
-                                    isEditingText = !isEditingText
-                                } else {
-                                    val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", currentFile)
-                                    val editIntent = Intent(Intent.ACTION_EDIT).apply {
-                                        setDataAndType(uri, FileOperations.getMimeType(currentFile))
-                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
-                                    }
-                                    try {
-                                        context.startActivity(Intent.createChooser(editIntent, "Edit ${currentFile.name}"))
-                                    } catch (_: Exception) {
-                                        onShowToast("No external editor found")
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 14.dp, horizontal = 12.dp),
+                            horizontalArrangement = Arrangement.SpaceEvenly,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            ViewerBottomAction(
+                                icon = Icons.Outlined.Share,
+                                label = "Share",
+                                tint = fgColor,
+                                onClick = { FileOperations.shareFiles(context, listOf(currentFile)) }
+                            )
+                            ViewerBottomAction(
+                                icon = Icons.Outlined.Edit,
+                                label = if (isEditingText) "Done" else "Edit",
+                                tint = fgColor,
+                                onClick = {
+                                    if (category == FileCategory.DOCUMENT || category == FileCategory.OTHER) {
+                                        isEditingText = !isEditingText
+                                    } else {
+                                        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", currentFile)
+                                        val editIntent = Intent(Intent.ACTION_EDIT).apply {
+                                            setDataAndType(uri, FileOperations.getMimeType(currentFile))
+                                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+                                        }
+                                        try {
+                                            context.startActivity(Intent.createChooser(editIntent, "Edit ${currentFile.name}"))
+                                        } catch (_: Exception) {
+                                            onShowToast("No external editor found")
+                                        }
                                     }
                                 }
-                            }
-                        )
-                        ViewerBottomAction(
-                            icon = Icons.Outlined.DeleteOutline,
-                            label = "Delete",
-                            tint = MaterialTheme.colorScheme.error,
-                            onClick = { confirmDelete = true }
-                        )
-                        ViewerBottomAction(
-                            icon = Icons.Outlined.MoreVert,
-                            label = "More",
-                            tint = fgColor,
-                            onClick = { showMoreSheet = true }
-                        )
+                            )
+                            ViewerBottomAction(
+                                icon = Icons.Outlined.DeleteOutline,
+                                label = "Delete",
+                                tint = MaterialTheme.colorScheme.error,
+                                onClick = { confirmDelete = true }
+                            )
+                            ViewerBottomAction(
+                                icon = Icons.Outlined.MoreVert,
+                                label = "More",
+                                tint = fgColor,
+                                onClick = { showMoreSheet = true }
+                            )
+                        }
                     }
                 }
             }
@@ -638,16 +676,34 @@ private fun ZoomableImageContent(file: File, versionKey: Int) {
     }
 }
 
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
+
 @Composable
-private fun VideoPlayerContent(file: File, onShowToast: (String) -> Unit) {
+private fun VideoPlayerContent(
+    file: File,
+    isFullscreen: Boolean,
+    onToggleFullscreen: () -> Unit,
+    onShowToast: (String) -> Unit
+) {
     val context = LocalContext.current
+    val activity = remember(context) { context.findActivity() }
+    val audioManager = remember(context) {
+        context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+    }
+
     var videoViewRef by remember { mutableStateOf<VideoView?>(null) }
     var mediaPlayerRef by remember { mutableStateOf<MediaPlayer?>(null) }
     var isPlaying by remember { mutableStateOf(true) }
     var isLooping by remember { mutableStateOf(false) }
     var isLandscape by remember { mutableStateOf(false) }
+    var controlsVisible by remember { mutableStateOf(true) }
     var positionMs by remember { mutableLongStateOf(0L) }
     var durationMs by remember { mutableLongStateOf(0L) }
+    var hudLabel by remember { mutableStateOf<String?>(null) }
 
     val videoUri = remember(file) {
         try {
@@ -657,9 +713,16 @@ private fun VideoPlayerContent(file: File, onShowToast: (String) -> Unit) {
         }
     }
 
+    LaunchedEffect(hudLabel) {
+        if (hudLabel != null) {
+            delay(1100L)
+            hudLabel = null
+        }
+    }
+
     DisposableEffect(Unit) {
         onDispose {
-            (context as? Activity)?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         }
     }
 
@@ -677,7 +740,82 @@ private fun VideoPlayerContent(file: File, onShowToast: (String) -> Unit) {
         }
     }
 
-    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .pointerInput(file) {
+                detectTapGestures(
+                    onTap = { controlsVisible = !controlsVisible },
+                    onDoubleTap = { offset ->
+                        val third = size.width / 3f
+                        when {
+                            offset.x < third -> {
+                                videoViewRef?.let { vv ->
+                                    val target = (vv.currentPosition - 10_000).coerceAtLeast(0)
+                                    vv.seekTo(target)
+                                    positionMs = target.toLong()
+                                }
+                                hudLabel = "« 10s"
+                            }
+                            offset.x > third * 2 -> {
+                                videoViewRef?.let { vv ->
+                                    val maxDur = if (durationMs > 0) durationMs.toInt() else Int.MAX_VALUE
+                                    val target = (vv.currentPosition + 10_000).coerceAtMost(maxDur)
+                                    vv.seekTo(target)
+                                    positionMs = target.toLong()
+                                }
+                                hudLabel = "10s »"
+                            }
+                            else -> {
+                                videoViewRef?.let { vv ->
+                                    if (vv.isPlaying) {
+                                        vv.pause()
+                                        isPlaying = false
+                                        hudLabel = "Paused"
+                                    } else {
+                                        vv.start()
+                                        isPlaying = true
+                                        hudLabel = "Playing"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                )
+            }
+            .pointerInput(file) {
+                var startX = 0f
+                var brightness = activity?.window?.attributes?.screenBrightness?.takeIf { it >= 0f } ?: 0.5f
+                val maxVol = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+                var currentVolFloat = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat()
+
+                detectVerticalDragGestures(
+                    onDragStart = { pos ->
+                        startX = pos.x
+                        brightness = activity?.window?.attributes?.screenBrightness?.takeIf { it >= 0f } ?: 0.5f
+                        currentVolFloat = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat()
+                    },
+                    onVerticalDrag = { _, dragAmount ->
+                        val deltaFraction = -dragAmount / (size.height * 0.7f).coerceAtLeast(200f)
+                        if (startX < size.width / 2f) {
+                            brightness = (brightness + deltaFraction).coerceIn(0.05f, 1f)
+                            activity?.window?.let { win ->
+                                val lp = win.attributes
+                                lp.screenBrightness = brightness
+                                win.attributes = lp
+                            }
+                            hudLabel = "Brightness ${(brightness * 100).toInt()}%"
+                        } else {
+                            currentVolFloat = (currentVolFloat + deltaFraction * maxVol).coerceIn(0f, maxVol.toFloat())
+                            val targetVol = currentVolFloat.toInt()
+                            audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, targetVol, 0)
+                            hudLabel = "Volume ${((targetVol * 100) / maxVol)}%"
+                        }
+                    }
+                )
+            },
+        contentAlignment = Alignment.Center
+    ) {
         AndroidView(
             factory = { ctx ->
                 VideoView(ctx).apply {
@@ -700,97 +838,123 @@ private fun VideoPlayerContent(file: File, onShowToast: (String) -> Unit) {
             modifier = Modifier.fillMaxSize()
         )
 
-        Column(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .background(Color.Black.copy(alpha = 0.62f))
-                .padding(horizontal = 12.dp, vertical = 10.dp)
-        ) {
-            if (durationMs > 0) {
-                Slider(
-                    value = (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f),
-                    onValueChange = { frac ->
-                        val target = (frac * durationMs).toInt()
-                        videoViewRef?.seekTo(target)
-                        positionMs = target.toLong()
-                    }
+        hudLabel?.let { label ->
+            Surface(
+                shape = RoundedCornerShape(50),
+                color = Color.Black.copy(alpha = 0.72f),
+                modifier = Modifier.align(Alignment.Center)
+            ) {
+                Text(
+                    text = label,
+                    color = Color.White,
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp)
                 )
             }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+        }
+
+        if (controlsVisible) {
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .background(Color.Black.copy(alpha = 0.65f))
+                    .padding(horizontal = 10.dp, vertical = 10.dp)
             ) {
-                Text(formatMs(positionMs), color = Color.White, style = MaterialTheme.typography.labelSmall)
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    IconButton(onClick = {
-                        isLooping = !isLooping
-                        try { mediaPlayerRef?.isLooping = isLooping } catch (_: Exception) {}
-                        onShowToast(if (isLooping) "Loop enabled" else "Loop off")
-                    }) {
-                        Icon(
-                            if (isLooping) Icons.Outlined.RepeatOne else Icons.Outlined.Repeat,
-                            contentDescription = "Loop",
-                            tint = if (isLooping) MaterialTheme.colorScheme.primary else Color.White
-                        )
-                    }
-                    IconButton(onClick = {
-                        videoViewRef?.let { vv ->
-                            val target = (vv.currentPosition - 10_000).coerceAtLeast(0)
-                            vv.seekTo(target)
+                if (durationMs > 0) {
+                    Slider(
+                        value = (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f),
+                        onValueChange = { frac ->
+                            val target = (frac * durationMs).toInt()
+                            videoViewRef?.seekTo(target)
                             positionMs = target.toLong()
                         }
-                    }) {
-                        Icon(Icons.Outlined.Replay10, contentDescription = "Back 10s", tint = Color.White)
-                    }
-                    IconButton(onClick = {
-                        videoViewRef?.let { vv ->
-                            if (vv.isPlaying) {
-                                vv.pause()
-                                isPlaying = false
-                            } else {
-                                vv.start()
-                                isPlaying = true
-                            }
-                        }
-                    }) {
-                        Icon(
-                            if (isPlaying) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
-                            contentDescription = "Play/Pause",
-                            tint = Color.White,
-                            modifier = Modifier.size(32.dp)
-                        )
-                    }
-                    IconButton(onClick = {
-                        videoViewRef?.let { vv ->
-                            val maxDur = if (durationMs > 0) durationMs.toInt() else Int.MAX_VALUE
-                            val target = (vv.currentPosition + 10_000).coerceAtMost(maxDur)
-                            vv.seekTo(target)
-                            positionMs = target.toLong()
-                        }
-                    }) {
-                        Icon(Icons.Outlined.Forward10, contentDescription = "Skip 10s", tint = Color.White)
-                    }
-                    IconButton(onClick = {
-                        isLandscape = !isLandscape
-                        (context as? Activity)?.requestedOrientation = if (isLandscape) {
-                            ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-                        } else {
-                            ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-                        }
-                    }) {
-                        Icon(
-                            Icons.Outlined.ScreenRotation,
-                            contentDescription = "Rotate",
-                            tint = if (isLandscape) MaterialTheme.colorScheme.primary else Color.White
-                        )
-                    }
+                    )
                 }
-                Text(formatMs(durationMs), color = Color.White, style = MaterialTheme.typography.labelSmall)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(formatMs(positionMs), color = Color.White, style = MaterialTheme.typography.labelSmall)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        IconButton(onClick = {
+                            isLooping = !isLooping
+                            try { mediaPlayerRef?.isLooping = isLooping } catch (_: Exception) {}
+                            hudLabel = if (isLooping) "Loop On" else "Loop Off"
+                        }) {
+                            Icon(
+                                if (isLooping) Icons.Outlined.RepeatOne else Icons.Outlined.Repeat,
+                                contentDescription = "Loop",
+                                tint = if (isLooping) MaterialTheme.colorScheme.primary else Color.White
+                            )
+                        }
+                        IconButton(onClick = {
+                            videoViewRef?.let { vv ->
+                                val target = (vv.currentPosition - 10_000).coerceAtLeast(0)
+                                vv.seekTo(target)
+                                positionMs = target.toLong()
+                            }
+                            hudLabel = "« 10s"
+                        }) {
+                            Icon(Icons.Outlined.Replay10, contentDescription = "Back 10s", tint = Color.White)
+                        }
+                        IconButton(onClick = {
+                            videoViewRef?.let { vv ->
+                                if (vv.isPlaying) {
+                                    vv.pause()
+                                    isPlaying = false
+                                } else {
+                                    vv.start()
+                                    isPlaying = true
+                                }
+                            }
+                        }) {
+                            Icon(
+                                if (isPlaying) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
+                                contentDescription = "Play/Pause",
+                                tint = Color.White,
+                                modifier = Modifier.size(30.dp)
+                            )
+                        }
+                        IconButton(onClick = {
+                            videoViewRef?.let { vv ->
+                                val maxDur = if (durationMs > 0) durationMs.toInt() else Int.MAX_VALUE
+                                val target = (vv.currentPosition + 10_000).coerceAtMost(maxDur)
+                                vv.seekTo(target)
+                                positionMs = target.toLong()
+                            }
+                            hudLabel = "10s »"
+                        }) {
+                            Icon(Icons.Outlined.Forward10, contentDescription = "Skip 10s", tint = Color.White)
+                        }
+                        IconButton(onClick = {
+                            isLandscape = !isLandscape
+                            activity?.requestedOrientation = if (isLandscape) {
+                                ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                            } else {
+                                ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                            }
+                        }) {
+                            Icon(
+                                Icons.Outlined.ScreenRotation,
+                                contentDescription = "Rotate",
+                                tint = if (isLandscape) MaterialTheme.colorScheme.primary else Color.White
+                            )
+                        }
+                        IconButton(onClick = onToggleFullscreen) {
+                            Icon(
+                                if (isFullscreen) Icons.Outlined.FullscreenExit else Icons.Outlined.Fullscreen,
+                                contentDescription = "Fullscreen",
+                                tint = if (isFullscreen) MaterialTheme.colorScheme.primary else Color.White
+                            )
+                        }
+                    }
+                    Text(formatMs(durationMs), color = Color.White, style = MaterialTheme.typography.labelSmall)
+                }
             }
         }
     }

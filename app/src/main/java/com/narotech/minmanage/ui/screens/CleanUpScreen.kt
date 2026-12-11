@@ -1,7 +1,9 @@
 package com.narotech.minmanage.ui.screens
 
+import android.content.Intent
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -21,17 +23,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Android
-import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.outlined.CleaningServices
-import androidx.compose.material.icons.outlined.CreateNewFolder
 import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material.icons.outlined.DriveFileRenameOutline
 import androidx.compose.material.icons.outlined.FileCopy
 import androidx.compose.material.icons.outlined.FolderDelete
-import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.NearMe
 import androidx.compose.material.icons.outlined.PieChart
-import androidx.compose.material.icons.outlined.SwapHoriz
-import androidx.compose.material.icons.outlined.Unarchive
+import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -65,8 +63,6 @@ import com.narotech.minmanage.permissions.PermissionManager
 import com.narotech.minmanage.tools.ApkFileInfo
 import com.narotech.minmanage.tools.DuplicateGroup
 import com.narotech.minmanage.tools.ToolsEngine
-import com.narotech.minmanage.ui.components.FileCategory
-import com.narotech.minmanage.ui.components.MinManageLogo
 import com.narotech.minmanage.ui.components.formatBytes
 import com.narotech.minmanage.ui.theme.MinManageColors
 import kotlinx.coroutines.Dispatchers
@@ -76,19 +72,17 @@ import java.io.File
 
 @Composable
 fun CleanUpScreen(
-    currentDir: File,
     currentEntries: List<FileEntry>,
     apks: List<ApkFileInfo>,
     duplicates: List<DuplicateGroup>,
     duplicateStatus: String?,
     recycleBinBytes: Long,
-    onOpenFilesTabForArchive: (FileCategory?) -> Unit,
     onOpenStorageTab: () -> Unit,
+    onOpenFilesTab: () -> Unit,
     onOpenRecycleBin: () -> Unit,
     onScanApks: () -> Unit,
     onScanDuplicates: () -> Unit,
     onDeleteFiles: (List<File>) -> Unit,
-    onEncryptFiles: (List<File>, File, String) -> Unit,
     onRefreshDir: () -> Unit,
     onShowToast: (String) -> Unit
 ) {
@@ -97,8 +91,6 @@ fun CleanUpScreen(
 
     var showApkManager by remember { mutableStateOf(false) }
     var showDuplicateFinder by remember { mutableStateOf(false) }
-    var showBatchRename by remember { mutableStateOf(false) }
-    var showEncryptionDialog by remember { mutableStateOf(false) }
     var confirmCleanEmpty by remember { mutableStateOf(false) }
 
     val duplicateSavings = duplicates.sumOf { it.sizeBytes * (it.files.size - 1).coerceAtLeast(0) }
@@ -119,10 +111,12 @@ fun CleanUpScreen(
             )
         }
 
-        // CleanUp Hero Card with Nano Banana wave backdrop
+        // CleanUp Hero Card
         item {
             Card(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(20.dp)),
                 shape = RoundedCornerShape(20.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
             ) {
@@ -131,7 +125,7 @@ fun CleanUpScreen(
                         painter = painterResource(id = R.drawable.cleanup_hero_bg),
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
-                        alpha = 0.35f,
+                        alpha = 0.25f,
                         modifier = Modifier.matchParentSize()
                     )
                     Column(modifier = Modifier.padding(18.dp)) {
@@ -153,7 +147,7 @@ fun CleanUpScreen(
                                     fontWeight = FontWeight.Bold
                                 )
                                 Text(
-                                    text = "Remove empty folders, duplicates, APKs & trash",
+                                    text = "Clean empty folders, duplicates, APKs & trash",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -181,13 +175,30 @@ fun CleanUpScreen(
             }
         }
 
-        // Featured Archive Manager Card matching storyboard
+        // Featured Nearby Share Card
         item {
             Card(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(20.dp))
                     .clip(RoundedCornerShape(20.dp))
-                    .clickable { onOpenFilesTabForArchive(FileCategory.ARCHIVE) },
+                    .clickable {
+                        val files = currentEntries.filter { !it.isDirectory }.take(5).map { it.file }
+                        if (files.isEmpty()) {
+                            // Launch Android Quick Share / Nearby Share intent directly if available
+                            val quickShare = Intent("com.google.android.gms.SHARE_NEARBY").apply {
+                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            }
+                            try {
+                                context.startActivity(quickShare)
+                            } catch (_: Exception) {
+                                onShowToast("Select files in Files tab to send via Nearby Share")
+                                onOpenFilesTab()
+                            }
+                        } else {
+                            FileOperations.shareFiles(context, files)
+                        }
+                    },
                 shape = RoundedCornerShape(20.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
             ) {
@@ -195,22 +206,35 @@ fun CleanUpScreen(
                     modifier = Modifier.padding(18.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f))
+                    ) {
+                        Icon(
+                            Icons.Outlined.NearMe,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(26.dp)
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(14.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Archive Manager",
+                            text = "Nearby Share",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold
                         )
-                        Spacer(modifier = Modifier.height(4.dp))
+                        Spacer(modifier = Modifier.height(2.dp))
                         Text(
-                            text = "Compress, extract and manage archives",
+                            text = "Send files wirelessly to nearby devices via Quick Share",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    Spacer(modifier = Modifier.width(12.dp))
-                    MinManageLogo(size = 50.dp)
-                    Spacer(modifier = Modifier.width(10.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
@@ -224,7 +248,7 @@ fun CleanUpScreen(
             }
         }
 
-        // 3x3 CleanUp & Utilities Grid
+        // CleanUp Actions Grid (2x3)
         item {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(
@@ -264,58 +288,25 @@ fun CleanUpScreen(
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     CleanUpGridCard(
-                        icon = Icons.Outlined.Archive,
-                        title = "Compress",
-                        tint = MinManageColors.RoyalBlue,
-                        modifier = Modifier.weight(1f),
-                        onClick = { onOpenFilesTabForArchive(null) }
-                    )
-                    CleanUpGridCard(
-                        icon = Icons.Outlined.Unarchive,
-                        title = "Extract",
+                        icon = Icons.Outlined.FolderDelete,
+                        title = "Empty Folders",
                         tint = MinManageColors.ElectricBlue,
                         modifier = Modifier.weight(1f),
-                        onClick = { onOpenFilesTabForArchive(FileCategory.ARCHIVE) }
+                        onClick = { confirmCleanEmpty = true }
                     )
                     CleanUpGridCard(
-                        icon = Icons.Outlined.CreateNewFolder,
-                        title = "Create Archive",
+                        icon = Icons.Outlined.Storage,
+                        title = "Large Files",
                         tint = MinManageColors.VioletBlue,
                         modifier = Modifier.weight(1f),
-                        onClick = { onOpenFilesTabForArchive(null) }
-                    )
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    CleanUpGridCard(
-                        icon = Icons.Outlined.DriveFileRenameOutline,
-                        title = "Batch Rename",
-                        tint = MinManageColors.CobaltDeep,
-                        modifier = Modifier.weight(1f),
-                        onClick = { showBatchRename = true }
+                        onClick = onOpenStorageTab
                     )
                     CleanUpGridCard(
-                        icon = Icons.Outlined.SwapHoriz,
-                        title = "File Transfer",
-                        tint = MinManageColors.CategoryMusic,
+                        icon = Icons.Outlined.DeleteOutline,
+                        title = "Recycle Bin",
+                        tint = MinManageColors.ErrorRed,
                         modifier = Modifier.weight(1f),
-                        onClick = {
-                            val files = currentEntries.filter { !it.isDirectory }.take(5).map { it.file }
-                            if (files.isEmpty()) {
-                                onShowToast("Open a folder with files to share")
-                            } else {
-                                FileOperations.shareFiles(context, files)
-                            }
-                        }
-                    )
-                    CleanUpGridCard(
-                        icon = Icons.Outlined.Lock,
-                        title = "File Encryption",
-                        tint = MinManageColors.CobaltDeep,
-                        modifier = Modifier.weight(1f),
-                        onClick = { showEncryptionDialog = true }
+                        onClick = onOpenRecycleBin
                     )
                 }
             }
@@ -355,34 +346,6 @@ fun CleanUpScreen(
         )
     }
 
-    if (showBatchRename) {
-        BatchRenameDialog(
-            currentDir = currentDir,
-            entries = currentEntries,
-            onApply = { files, prefix, suffix, find, replace, numbering ->
-                scope.launch {
-                    val renamed = ToolsEngine.batchRename(files, prefix, suffix, find, replace, numbering)
-                    onShowToast("Renamed $renamed file(s)")
-                    onRefreshDir()
-                    showBatchRename = false
-                }
-            },
-            onDismiss = { showBatchRename = false }
-        )
-    }
-
-    if (showEncryptionDialog) {
-        FileEncryptionDialog(
-            currentDir = currentDir,
-            entries = currentEntries,
-            onEncrypt = { files, outFile, pwd ->
-                showEncryptionDialog = false
-                onEncryptFiles(files, outFile, pwd)
-            },
-            onDismiss = { showEncryptionDialog = false }
-        )
-    }
-
     if (confirmCleanEmpty) {
         AlertDialog(
             onDismissRequest = { confirmCleanEmpty = false },
@@ -419,6 +382,7 @@ private fun CleanUpGridCard(
 ) {
     Card(
         modifier = modifier
+            .border(0.5.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(16.dp))
             .clip(RoundedCornerShape(16.dp))
             .clickable(onClick = onClick),
         shape = RoundedCornerShape(16.dp),

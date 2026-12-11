@@ -7,13 +7,25 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CleaningServices
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.ContentPaste
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.PieChart
@@ -21,9 +33,15 @@ import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.PieChart
+import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -36,6 +54,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -297,24 +316,21 @@ private fun MainAppShell(viewModel: MainViewModel) {
                     )
 
                     MainTab.CLEANUP -> CleanUpScreen(
-                        currentDir = currentDir,
                         currentEntries = entries,
                         apks = apks,
                         duplicates = duplicates,
                         duplicateStatus = duplicateStatus,
                         recycleBinBytes = recycleBin.sumOf { it.sizeBytes },
-                        onOpenFilesTabForArchive = { cat ->
-                            viewModel.setFilter(cat)
-                            scope.launch { pagerState.animateScrollToPage(MainTab.FILES.ordinal) }
-                        },
                         onOpenStorageTab = {
                             scope.launch { pagerState.animateScrollToPage(MainTab.STORAGE.ordinal) }
+                        },
+                        onOpenFilesTab = {
+                            scope.launch { pagerState.animateScrollToPage(MainTab.FILES.ordinal) }
                         },
                         onOpenRecycleBin = { showRecycleBin = true },
                         onScanApks = { viewModel.scanApks() },
                         onScanDuplicates = { viewModel.scanDuplicates() },
                         onDeleteFiles = { files -> viewModel.deleteFiles(files, moveToTrash = true) },
-                        onEncryptFiles = { files, out, pwd -> viewModel.encryptToAesZip(files, out, pwd) },
                         onRefreshDir = { viewModel.loadDirectory() },
                         onShowToast = { viewModel.showToast(it) }
                     )
@@ -328,6 +344,57 @@ private fun MainAppShell(viewModel: MainViewModel) {
                         onOpenFile = { viewModel.openFile(it) },
                         onOpenRecycleBin = { showRecycleBin = true }
                     )
+                }
+            }
+
+            // Global Persistent Copy/Move Popup until pasted or dismissed
+            AnimatedVisibility(
+                visible = clipboard != null,
+                enter = slideInVertically(initialOffsetY = { it }),
+                exit = slideOutVertically(targetOffsetY = { it }),
+                modifier = Modifier.align(androidx.compose.ui.Alignment.BottomCenter)
+            ) {
+                clipboard?.let { clip ->
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 10.dp)
+                            .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(18.dp)),
+                        shape = RoundedCornerShape(18.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        shadowElevation = 10.dp
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Icon(Icons.Outlined.ContentPaste, null, tint = MaterialTheme.colorScheme.primary)
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Text(
+                                text = "${clip.files.size} item(s) to ${if (clip.mode == ClipboardMode.COPY) "copy" else "move"}",
+                                style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Button(
+                                onClick = {
+                                    if (pagerState.currentPage != MainTab.FILES.ordinal) {
+                                        scope.launch { pagerState.animateScrollToPage(MainTab.FILES.ordinal) }
+                                    } else {
+                                        viewModel.pasteClipboard()
+                                    }
+                                },
+                                shape = RoundedCornerShape(50)
+                            ) {
+                                Text(if (pagerState.currentPage == MainTab.FILES.ordinal) "Paste Here" else "Go & Paste")
+                            }
+                            IconButton(onClick = { viewModel.clearClipboard() }) {
+                                Icon(Icons.Outlined.Close, contentDescription = "Cancel")
+                            }
+                        }
+                    }
                 }
             }
         }
