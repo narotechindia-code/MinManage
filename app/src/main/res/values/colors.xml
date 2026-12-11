@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ic_launcher_background">#FFFFFF</color>
+    <color name="brand_cobalt">#0031A7</color>
+    <color name="brand_royal_blue">#1045DD</color>
+    <color name="brand_electric_blue">#2A4DEE</color>
+    <color name="brand_violet_blue">#6860FF</color>
+    <color name="brand_surface_tint">#F4F6FF</color>
+</resources>
