@@ -1,8 +1,11 @@
 package com.narotech.minmanage.ui.screens
 
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -26,6 +29,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.FolderOpen
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.PlayArrow
@@ -37,12 +42,14 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -57,12 +64,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import com.narotech.minmanage.ArchiveBrowserState
+import com.narotech.minmanage.R
 import com.narotech.minmanage.archive.ArchiveEntryItem
 import com.narotech.minmanage.archive.ArchiveFormat
 import com.narotech.minmanage.archive.ArchiveProgress
@@ -71,10 +81,12 @@ import com.narotech.minmanage.ui.components.EmptyStateView
 import com.narotech.minmanage.ui.components.FileTypeBadge
 import com.narotech.minmanage.ui.components.MinManageLogo
 import com.narotech.minmanage.ui.components.formatBytes
+import com.narotech.minmanage.ui.components.formatDate
 import com.narotech.minmanage.ui.components.formatEta
 import com.narotech.minmanage.ui.components.formatSpeed
 import java.io.File
 
+@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun ArchiveBrowserDialog(
     state: ArchiveBrowserState,
@@ -85,9 +97,13 @@ fun ArchiveBrowserDialog(
     onExtractAllHere: () -> Unit,
     onExtractToFolder: () -> Unit,
     onExtractSelected: () -> Unit,
+    onExtractSingleEntry: (ArchiveEntryItem) -> Unit,
     onTestArchive: () -> Unit,
     onSubmitPassword: (String) -> Unit
 ) {
+    var contextArchiveEntry by remember { mutableStateOf<ArchiveEntryItem?>(null) }
+    var infoArchiveEntry by remember { mutableStateOf<ArchiveEntryItem?>(null) }
+
     Surface(
         modifier = Modifier.fillMaxSize(),
         color = MaterialTheme.colorScheme.background
@@ -168,7 +184,10 @@ fun ArchiveBrowserDialog(
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .clickable { onEntryClick(entry) }
+                                            .combinedClickable(
+                                                onClick = { onEntryClick(entry) },
+                                                onLongClick = { contextArchiveEntry = entry }
+                                            )
                                             .padding(horizontal = 4.dp, vertical = 10.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
@@ -263,6 +282,92 @@ fun ArchiveBrowserDialog(
                 }
         }
     }
+
+    contextArchiveEntry?.let { entry ->
+        ModalBottomSheet(onDismissRequest = { contextArchiveEntry = null }) {
+            Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(bottom = 12.dp)
+                ) {
+                    FileTypeBadge(name = entry.name, isDirectory = entry.isDirectory)
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column {
+                        Text(entry.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            text = if (entry.isDirectory) "Folder" else formatBytes(entry.sizeBytes),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            contextArchiveEntry = null
+                            onEntryClick(entry)
+                        }
+                        .padding(horizontal = 12.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Outlined.FolderOpen, null, modifier = Modifier.size(22.dp))
+                    Spacer(modifier = Modifier.width(14.dp))
+                    Text(if (entry.isDirectory) "Open Folder" else "Preview / Open", style = MaterialTheme.typography.bodyLarge)
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            contextArchiveEntry = null
+                            onExtractSingleEntry(entry)
+                        }
+                        .padding(horizontal = 12.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Outlined.Unarchive, null, modifier = Modifier.size(22.dp))
+                    Spacer(modifier = Modifier.width(14.dp))
+                    Text("Extract This Item", style = MaterialTheme.typography.bodyLarge)
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            contextArchiveEntry = null
+                            infoArchiveEntry = entry
+                        }
+                        .padding(horizontal = 12.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Outlined.Info, null, modifier = Modifier.size(22.dp))
+                    Spacer(modifier = Modifier.width(14.dp))
+                    Text("Information", style = MaterialTheme.typography.bodyLarge)
+                }
+                Spacer(modifier = Modifier.height(16.dp))
+            }
+        }
+    }
+
+    infoArchiveEntry?.let { entry ->
+        AlertDialog(
+            onDismissRequest = { infoArchiveEntry = null },
+            title = { Text("Archive Entry Info") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Name: ${entry.name}", style = MaterialTheme.typography.bodyMedium)
+                    Text("Inner Path: ${entry.entryPath}", style = MaterialTheme.typography.bodySmall)
+                    Text("Uncompressed Size: ${if (entry.sizeBytes >= 0) formatBytes(entry.sizeBytes) else "Unknown"}", style = MaterialTheme.typography.bodyMedium)
+                    Text("Compressed Size: ${formatBytes(entry.compressedSizeBytes)}", style = MaterialTheme.typography.bodyMedium)
+                    Text("Modified: ${formatDate(entry.lastModified)}", style = MaterialTheme.typography.bodyMedium)
+                    Text("Encrypted: ${if (entry.isEncrypted) "Yes" else "No"}", style = MaterialTheme.typography.bodyMedium)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { infoArchiveEntry = null }) { Text("Close") }
+            }
+        )
+    }
 }
 
 @Composable
@@ -278,7 +383,17 @@ private fun PasswordPromptCard(
                 .padding(24.dp),
             shape = RoundedCornerShape(20.dp)
         ) {
-            Column(modifier = Modifier.padding(20.dp)) {
+            Column(
+                modifier = Modifier.padding(20.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Image(
+                    painter = painterResource(id = R.drawable.archive_lock),
+                    contentDescription = null,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.size(64.dp)
+                )
+                Spacer(modifier = Modifier.height(10.dp))
                 Text("Encrypted Archive", style = MaterialTheme.typography.titleMedium)
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(

@@ -24,13 +24,19 @@ object MinManageColors {
     val LightTextPrimary = Color(0xFF0F172A)
     val LightTextSecondary = Color(0xFF64748B)
 
-    // Dark Surface & Text Tokens (Deep Navy)
-    val DarkBackground = Color(0xFF090F1E)
-    val DarkSurface = Color(0xFF111A2E)
-    val DarkSurfaceVariant = Color(0xFF192540)
-    val DarkBorder = Color(0xFF243456)
-    val DarkTextPrimary = Color(0xFFF1F5F9)
-    val DarkTextSecondary = Color(0xFF94A3B8)
+    // Dark Surface & Text Tokens (Pure Dark AMOLED & Gray Dark)
+    val PureDarkBackground = Color(0xFF000000)
+    val PureDarkSurface = Color(0xFF0A0A0A)
+    val PureDarkSurfaceVariant = Color(0xFF141414)
+    val PureDarkBorder = Color(0xFF242424)
+
+    val GrayDarkBackground = Color(0xFF121212)
+    val GrayDarkSurface = Color(0xFF1C1C1C)
+    val GrayDarkSurfaceVariant = Color(0xFF262626)
+    val GrayDarkBorder = Color(0xFF363636)
+
+    val DarkTextPrimary = Color(0xFFF5F5F5)
+    val DarkTextSecondary = Color(0xFFA3A3A3)
     val DarkPrimaryAccent = Color(0xFF5C7CFA)
     val DarkSecondaryAccent = Color(0xFF7C8BFF)
 
@@ -87,6 +93,13 @@ enum class AccentPreset(
         primaryLight = MinManageColors.ElectricBlue,
         secondaryLight = MinManageColors.VioletBlue,
         primaryDark = Color(0xFF6B85FF)
+    ),
+    CUSTOM(
+        id = "custom",
+        label = "Custom",
+        primaryLight = MinManageColors.RoyalBlue,
+        secondaryLight = MinManageColors.ElectricBlue,
+        primaryDark = MinManageColors.DarkPrimaryAccent
     );
 
     companion object {

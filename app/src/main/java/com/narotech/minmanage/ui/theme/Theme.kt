@@ -16,12 +16,16 @@ import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 
 enum class ThemeMode(val id: String, val label: String) {
-    SYSTEM("system", "System Default"),
-    LIGHT("light", "Light Mode"),
-    DARK("dark", "Dark Mode");
+    SYSTEM("system", "System"),
+    LIGHT("light", "Light"),
+    PURE_DARK("pure_dark", "Pure Dark"),
+    GRAY_DARK("gray_dark", "Gray Dark");
 
     companion object {
-        fun fromId(id: String): ThemeMode = entries.firstOrNull { it.id == id } ?: SYSTEM
+        fun fromId(id: String): ThemeMode = when (id) {
+            "dark" -> PURE_DARK
+            else -> entries.firstOrNull { it.id == id } ?: SYSTEM
+        }
     }
 }
 
@@ -37,46 +41,71 @@ private val MinManageShapes = Shapes(
 fun MinManageTheme(
     themeMode: ThemeMode = ThemeMode.SYSTEM,
     accentPreset: AccentPreset = AccentPreset.LOGO_BLUE,
+    customAccentHex: Long = 0xFF1045DDL,
     content: @Composable () -> Unit
 ) {
-    val isDark = when (themeMode) {
-        ThemeMode.SYSTEM -> isSystemInDarkTheme()
-        ThemeMode.LIGHT -> false
-        ThemeMode.DARK -> true
+    val systemDark = isSystemInDarkTheme()
+    val effectiveMode = when (themeMode) {
+        ThemeMode.SYSTEM -> if (systemDark) ThemeMode.PURE_DARK else ThemeMode.LIGHT
+        else -> themeMode
     }
+    val isDark = effectiveMode == ThemeMode.PURE_DARK || effectiveMode == ThemeMode.GRAY_DARK
 
-    val colorScheme = if (isDark) {
-        darkColorScheme(
-            primary = accentPreset.primaryDark,
+    val primaryLightColor = if (accentPreset == AccentPreset.CUSTOM) Color(customAccentHex) else accentPreset.primaryLight
+    val primaryDarkColor = if (accentPreset == AccentPreset.CUSTOM) Color(customAccentHex) else accentPreset.primaryDark
+
+    val colorScheme = when (effectiveMode) {
+        ThemeMode.PURE_DARK -> darkColorScheme(
+            primary = primaryDarkColor,
             onPrimary = Color.White,
-            primaryContainer = MinManageColors.DarkSurfaceVariant,
+            primaryContainer = primaryDarkColor.copy(alpha = 0.22f),
             onPrimaryContainer = MinManageColors.DarkTextPrimary,
             secondary = MinManageColors.DarkSecondaryAccent,
             onSecondary = Color.White,
-            secondaryContainer = Color(0xFF1D2C4D),
+            secondaryContainer = Color(0xFF1A1A1A),
             onSecondaryContainer = MinManageColors.DarkTextPrimary,
             tertiary = MinManageColors.VioletBlue,
-            background = MinManageColors.DarkBackground,
+            background = MinManageColors.PureDarkBackground,
             onBackground = MinManageColors.DarkTextPrimary,
-            surface = MinManageColors.DarkSurface,
+            surface = MinManageColors.PureDarkSurface,
             onSurface = MinManageColors.DarkTextPrimary,
-            surfaceVariant = MinManageColors.DarkSurfaceVariant,
+            surfaceVariant = MinManageColors.PureDarkSurfaceVariant,
             onSurfaceVariant = MinManageColors.DarkTextSecondary,
-            outline = MinManageColors.DarkBorder,
-            outlineVariant = Color(0xFF1E293B),
+            outline = MinManageColors.PureDarkBorder,
+            outlineVariant = Color(0xFF1B1B1B),
             error = Color(0xFFEF4444),
             onError = Color.White
         )
-    } else {
-        lightColorScheme(
-            primary = accentPreset.primaryLight,
+        ThemeMode.GRAY_DARK -> darkColorScheme(
+            primary = primaryDarkColor,
             onPrimary = Color.White,
-            primaryContainer = MinManageColors.SoftHighlightBlue,
-            onPrimaryContainer = MinManageColors.CobaltDeep,
+            primaryContainer = primaryDarkColor.copy(alpha = 0.22f),
+            onPrimaryContainer = MinManageColors.DarkTextPrimary,
+            secondary = MinManageColors.DarkSecondaryAccent,
+            onSecondary = Color.White,
+            secondaryContainer = Color(0xFF262626),
+            onSecondaryContainer = MinManageColors.DarkTextPrimary,
+            tertiary = MinManageColors.VioletBlue,
+            background = MinManageColors.GrayDarkBackground,
+            onBackground = MinManageColors.DarkTextPrimary,
+            surface = MinManageColors.GrayDarkSurface,
+            onSurface = MinManageColors.DarkTextPrimary,
+            surfaceVariant = MinManageColors.GrayDarkSurfaceVariant,
+            onSurfaceVariant = MinManageColors.DarkTextSecondary,
+            outline = MinManageColors.GrayDarkBorder,
+            outlineVariant = Color(0xFF2D2D2D),
+            error = Color(0xFFEF4444),
+            onError = Color.White
+        )
+        else -> lightColorScheme(
+            primary = primaryLightColor,
+            onPrimary = Color.White,
+            primaryContainer = primaryLightColor.copy(alpha = 0.14f),
+            onPrimaryContainer = primaryLightColor,
             secondary = accentPreset.secondaryLight,
             onSecondary = Color.White,
             secondaryContainer = Color(0xFFEFF3FF),
-            onSecondaryContainer = MinManageColors.RoyalBlue,
+            onSecondaryContainer = primaryLightColor,
             tertiary = MinManageColors.VioletBlue,
             background = MinManageColors.LightBackground,
             onBackground = MinManageColors.LightTextPrimary,

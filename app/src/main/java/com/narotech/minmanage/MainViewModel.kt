@@ -300,10 +300,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 if (ok) okCount++
             }
-            if (clip.mode == ClipboardMode.CUT) _clipboard.value = null
+            _clipboard.value = null
             showToast("Pasted $okCount of ${clip.files.size} item(s)")
             refreshAll()
         }
+    }
+
+    fun clearClipboard() {
+        _clipboard.value = null
     }
 
     fun deleteFiles(files: List<File>, moveToTrash: Boolean = true) {
@@ -754,6 +758,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setAccentPreset(preset: AccentPreset) {
         viewModelScope.launch { settingsRepo.setAccentPreset(preset) }
+    }
+
+    fun setCustomAccentHex(hex: Long) {
+        viewModelScope.launch { settingsRepo.setCustomAccentHex(hex) }
     }
 
     fun setGridLayout(isGrid: Boolean) {

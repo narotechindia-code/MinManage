@@ -93,7 +93,8 @@ class MainActivity : ComponentActivity() {
             val hasRequiredPermissions = permissions.allFilesAccess && permissions.mediaAccess
             MinManageTheme(
                 themeMode = settings.themeMode,
-                accentPreset = settings.accentPreset
+                accentPreset = settings.accentPreset,
+                customAccentHex = settings.customAccentHex
             ) {
                 if (!settings.onboardingCompleted || !hasRequiredPermissions) {
                     OnboardingScreen(
@@ -173,17 +174,17 @@ private fun MainAppShell(viewModel: MainViewModel) {
     }
 
     BackHandler(
-        enabled = previewFile != null || categoryBrowser.isOpen ||
-            archiveBrowser != null || showSettings || showSearch ||
+        enabled = previewFile != null || archiveBrowser != null ||
+            categoryBrowser.isOpen || showSettings || showSearch ||
             showFavorites || showRecent || showRecycleBin ||
             pagerState.currentPage != 0 || selectedPaths.isNotEmpty()
     ) {
         when {
             previewFile != null -> viewModel.closePreview()
-            categoryBrowser.isOpen -> viewModel.closeCategoryBrowser()
             archiveBrowser != null -> {
                 if (!viewModel.navigateArchiveUp()) viewModel.closeArchiveBrowser()
             }
+            categoryBrowser.isOpen -> viewModel.closeCategoryBrowser()
             showSettings -> showSettings = false
             showSearch -> showSearch = false
             showFavorites -> showFavorites = false
@@ -278,6 +279,7 @@ private fun MainAppShell(viewModel: MainViewModel) {
                         onRename = { f, name -> viewModel.renameFile(f, name) },
                         onCopy = { files, mode -> viewModel.copyToClipboard(files, mode) },
                         onPaste = { viewModel.pasteClipboard() },
+                        onClearClipboard = { viewModel.clearClipboard() },
                         onDelete = { files -> viewModel.deleteFiles(files, moveToTrash = true) },
                         onFavorite = { viewModel.toggleFavorite(it) },
                         onExtractHere = { archive ->
@@ -353,6 +355,7 @@ private fun MainAppShell(viewModel: MainViewModel) {
             onClose = { showSettings = false },
             onThemeModeChange = { viewModel.setThemeMode(it) },
             onAccentPresetChange = { viewModel.setAccentPreset(it) },
+            onCustomAccentHexChange = { viewModel.setCustomAccentHex(it) },
             onGridLayoutChange = { viewModel.setGridLayout(it) },
             onShowHiddenChange = { viewModel.setShowHiddenFiles(it) },
             onConfirmDeleteChange = { viewModel.setConfirmBeforeDelete(it) },
@@ -438,6 +441,15 @@ private fun MainAppShell(viewModel: MainViewModel) {
                     archiveFile = state.archiveFile,
                     destDir = dest,
                     selectedPaths = state.selectedPaths,
+                    password = state.password
+                )
+            },
+            onExtractSingleEntry = { entry ->
+                val dest = File(state.archiveFile.parentFile ?: currentDir, state.archiveFile.nameWithoutExtension)
+                viewModel.extractArchive(
+                    archiveFile = state.archiveFile,
+                    destDir = dest,
+                    selectedPaths = setOf(entry.entryPath),
                     password = state.password
                 )
             },

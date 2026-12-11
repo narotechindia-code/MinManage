@@ -51,6 +51,7 @@ data class AppSettings(
     val onboardingCompleted: Boolean = false,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val accentPreset: AccentPreset = AccentPreset.LOGO_BLUE,
+    val customAccentHex: Long = 0xFF1045DDL,
     val languageCode: String = "system",
     val defaultLocation: String = Environment.getExternalStorageDirectory().absolutePath,
     val isGridLayout: Boolean = false,
@@ -72,6 +73,7 @@ class SettingsRepository(private val context: Context) {
         val ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val ACCENT_PRESET = stringPreferencesKey("accent_preset")
+        val CUSTOM_ACCENT_HEX = longPreferencesKey("custom_accent_hex")
         val LANGUAGE = stringPreferencesKey("language_code")
         val DEFAULT_LOCATION = stringPreferencesKey("default_location")
         val IS_GRID_LAYOUT = booleanPreferencesKey("is_grid_layout")
@@ -92,6 +94,7 @@ class SettingsRepository(private val context: Context) {
             onboardingCompleted = prefs[Keys.ONBOARDING_COMPLETED] ?: false,
             themeMode = ThemeMode.fromId(prefs[Keys.THEME_MODE] ?: ThemeMode.SYSTEM.id),
             accentPreset = AccentPreset.fromId(prefs[Keys.ACCENT_PRESET] ?: AccentPreset.LOGO_BLUE.id),
+            customAccentHex = prefs[Keys.CUSTOM_ACCENT_HEX] ?: 0xFF1045DDL,
             languageCode = prefs[Keys.LANGUAGE] ?: "system",
             defaultLocation = prefs[Keys.DEFAULT_LOCATION]
                 ?: Environment.getExternalStorageDirectory().absolutePath,
@@ -119,6 +122,13 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setAccentPreset(preset: AccentPreset) {
         context.dataStore.edit { it[Keys.ACCENT_PRESET] = preset.id }
+    }
+
+    suspend fun setCustomAccentHex(hex: Long) {
+        context.dataStore.edit {
+            it[Keys.ACCENT_PRESET] = AccentPreset.CUSTOM.id
+            it[Keys.CUSTOM_ACCENT_HEX] = hex
+        }
     }
 
     suspend fun setLanguageCode(code: String) {
