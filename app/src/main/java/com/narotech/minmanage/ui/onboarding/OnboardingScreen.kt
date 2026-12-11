@@ -90,6 +90,7 @@ fun OnboardingScreen(
     var mediaRequestedOnce by remember { mutableStateOf(false) }
     var notifRequestedOnce by remember { mutableStateOf(false) }
     var showAllFilesExplainDialog by remember { mutableStateOf(false) }
+    var permissionGateError by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(Unit) {
         delay(1400L)
@@ -132,7 +133,9 @@ fun OnboardingScreen(
                 )
                 OnboardingStep.PERMISSIONS -> PermissionsStep(
                     snapshot = snapshot,
+                    gateError = permissionGateError,
                     onClickAllFiles = {
+                        permissionGateError = null
                         if (!snapshot.allFilesAccess) {
                             showAllFilesExplainDialog = true
                         } else {
@@ -140,6 +143,7 @@ fun OnboardingScreen(
                         }
                     },
                     onClickMedia = {
+                        permissionGateError = null
                         if (!mediaRequestedOnce) {
                             mediaLauncher.launch(PermissionManager.requiredMediaPermissions())
                         } else {
@@ -147,13 +151,24 @@ fun OnboardingScreen(
                         }
                     },
                     onClickNotifications = {
+                        permissionGateError = null
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !notifRequestedOnce) {
                             notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                         } else {
                             context.startActivity(PermissionManager.createAppDetailsSettingsIntent(context))
                         }
                     },
-                    onContinue = { step = OnboardingStep.COMPLETE }
+                    onContinue = {
+                        val missing = mutableListOf<String>()
+                        if (!snapshot.allFilesAccess) missing.add("All files access")
+                        if (!snapshot.mediaAccess) missing.add("Media access")
+                        if (missing.isEmpty()) {
+                            permissionGateError = null
+                            step = OnboardingStep.COMPLETE
+                        } else {
+                            permissionGateError = "Please grant ${missing.joinToString(" and ")} to continue using MinManage."
+                        }
+                    }
                 )
                 OnboardingStep.COMPLETE -> CompleteStep(
                     snapshot = snapshot,
@@ -366,6 +381,7 @@ private fun WelcomeStep(onGetStarted: () -> Unit) {
 @Composable
 private fun PermissionsStep(
     snapshot: PermissionSnapshot,
+    gateError: String?,
     onClickAllFiles: () -> Unit,
     onClickMedia: () -> Unit,
     onClickNotifications: () -> Unit,
@@ -430,15 +446,32 @@ private fun PermissionsStep(
             )
         }
 
-        Button(
-            onClick = onContinue,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 24.dp)
-                .height(54.dp),
-            shape = RoundedCornerShape(50)
-        ) {
-            Text("Continue", style = MaterialTheme.typography.labelLarge)
+        Column(modifier = Modifier.padding(top = 20.dp)) {
+            if (gateError != null) {
+                Text(
+                    text = gateError,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 10.dp)
+                )
+            }
+            val requiredGranted = snapshot.allFilesAccess && snapshot.mediaAccess
+            Button(
+                onClick = onContinue,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(54.dp),
+                shape = RoundedCornerShape(50),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = if (requiredGranted) MaterialTheme.colorScheme.primary
+                    else MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
+                )
+            ) {
+                Text("Continue", style = MaterialTheme.typography.labelLarge)
+            }
         }
     }
 }

@@ -13,23 +13,17 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Build
+import androidx.compose.material.icons.outlined.CleaningServices
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.PieChart
-import androidx.compose.material.icons.rounded.Build
+import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.PieChart
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -46,22 +40,25 @@ import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import com.narotech.minmanage.filesystem.FileOperations
+import com.narotech.minmanage.permissions.PermissionManager
 import com.narotech.minmanage.ui.components.FileCategory
+import com.narotech.minmanage.ui.components.FloatingCircleBottomNavBar
+import com.narotech.minmanage.ui.components.NavTabSpec
 import com.narotech.minmanage.ui.onboarding.OnboardingScreen
 import com.narotech.minmanage.ui.screens.ArchiveBrowserDialog
 import com.narotech.minmanage.ui.screens.ArchiveProgressDialog
+import com.narotech.minmanage.ui.screens.CategoryBrowserDialog
+import com.narotech.minmanage.ui.screens.CleanUpScreen
 import com.narotech.minmanage.ui.screens.CreateArchiveDialog
 import com.narotech.minmanage.ui.screens.FavoritesDialog
-import com.narotech.minmanage.ui.screens.FilePreviewDialog
 import com.narotech.minmanage.ui.screens.FilesScreen
 import com.narotech.minmanage.ui.screens.HomeScreen
+import com.narotech.minmanage.ui.screens.MediaViewerDialog
 import com.narotech.minmanage.ui.screens.RecentFilesDialog
 import com.narotech.minmanage.ui.screens.RecycleBinDialog
 import com.narotech.minmanage.ui.screens.SearchDialog
 import com.narotech.minmanage.ui.screens.SettingsDialog
 import com.narotech.minmanage.ui.screens.StorageScreen
-import com.narotech.minmanage.ui.screens.ToolsScreen
 import com.narotech.minmanage.ui.screens.UpdateReleaseDialog
 import com.narotech.minmanage.ui.theme.MinManageTheme
 import kotlinx.coroutines.launch
@@ -74,7 +71,7 @@ private enum class MainTab(
 ) {
     HOME("Home", Icons.Rounded.Home, Icons.Outlined.Home),
     FILES("Files", Icons.Rounded.Folder, Icons.Outlined.Folder),
-    TOOLS("Tools", Icons.Rounded.Build, Icons.Outlined.Build),
+    CLEANUP("CleanUp", Icons.Rounded.CleaningServices, Icons.Outlined.CleaningServices),
     STORAGE("Storage", Icons.Rounded.PieChart, Icons.Outlined.PieChart)
 }
 
@@ -92,11 +89,13 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             val settings by viewModel.settings.collectAsState()
+            val permissions by viewModel.permissions.collectAsState()
+            val hasRequiredPermissions = permissions.allFilesAccess && permissions.mediaAccess
             MinManageTheme(
                 themeMode = settings.themeMode,
                 accentPreset = settings.accentPreset
             ) {
-                if (!settings.onboardingCompleted) {
+                if (!settings.onboardingCompleted || !hasRequiredPermissions) {
                     OnboardingScreen(
                         onFinished = {
                             viewModel.completeOnboarding()
@@ -136,6 +135,10 @@ private fun MainAppShell(viewModel: MainViewModel) {
     val archiveBrowser by viewModel.archiveBrowser.collectAsState()
     val archiveProgress by viewModel.archiveProgress.collectAsState()
     val previewFile by viewModel.previewFile.collectAsState()
+    val previewPlaylist by viewModel.previewPlaylist.collectAsState()
+    val categoryBrowserCategory by viewModel.categoryBrowserCategory.collectAsState()
+    val categoryBrowserItems by viewModel.categoryBrowserItems.collectAsState()
+    val isCategoryLoading by viewModel.isCategoryLoading.collectAsState()
     val apks by viewModel.apks.collectAsState()
     val largeFiles by viewModel.largeFiles.collectAsState()
     val duplicates by viewModel.duplicates.collectAsState()
@@ -186,29 +189,13 @@ private fun MainAppShell(viewModel: MainViewModel) {
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         bottomBar = {
-            NavigationBar(
-                containerColor = MaterialTheme.colorScheme.surface
-            ) {
-                MainTab.entries.forEachIndexed { idx, tab ->
-                    val selected = pagerState.currentPage == idx
-                    NavigationBarItem(
-                        selected = selected,
-                        onClick = { scope.launch { pagerState.animateScrollToPage(idx) } },
-                        icon = {
-                            Icon(
-                                imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
-                                contentDescription = tab.title
-                            )
-                        },
-                        label = { Text(tab.title, style = MaterialTheme.typography.labelSmall) },
-                        colors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = MaterialTheme.colorScheme.primary,
-                            selectedTextColor = MaterialTheme.colorScheme.primary,
-                            indicatorColor = MaterialTheme.colorScheme.primaryContainer
-                        )
-                    )
-                }
-            }
+            FloatingCircleBottomNavBar(
+                tabs = MainTab.entries.map {
+                    NavTabSpec(it.title, it.selectedIcon, it.unselectedIcon)
+                },
+                selectedIndex = pagerState.currentPage,
+                onSelect = { idx -> scope.launch { pagerState.animateScrollToPage(idx) } }
+            )
         }
     ) { innerPadding ->
         Box(
@@ -243,9 +230,7 @@ private fun MainAppShell(viewModel: MainViewModel) {
                             scope.launch { pagerState.animateScrollToPage(MainTab.FILES.ordinal) }
                         },
                         onOpenCategory = { cat ->
-                            searchInitialCat = cat
-                            viewModel.runSearch("", cat)
-                            showSearch = true
+                            viewModel.openCategoryBrowser(cat)
                         },
                         onOpenFavorites = { showFavorites = true },
                         onOpenDownloads = {
@@ -296,12 +281,13 @@ private fun MainAppShell(viewModel: MainViewModel) {
                         }
                     )
 
-                    MainTab.TOOLS -> ToolsScreen(
+                    MainTab.CLEANUP -> CleanUpScreen(
                         currentDir = currentDir,
                         currentEntries = entries,
                         apks = apks,
                         duplicates = duplicates,
                         duplicateStatus = duplicateStatus,
+                        recycleBinBytes = recycleBin.sumOf { it.sizeBytes },
                         onOpenFilesTabForArchive = { cat ->
                             viewModel.setFilter(cat)
                             scope.launch { pagerState.animateScrollToPage(MainTab.FILES.ordinal) }
@@ -309,6 +295,7 @@ private fun MainAppShell(viewModel: MainViewModel) {
                         onOpenStorageTab = {
                             scope.launch { pagerState.animateScrollToPage(MainTab.STORAGE.ordinal) }
                         },
+                        onOpenRecycleBin = { showRecycleBin = true },
                         onScanApks = { viewModel.scanApks() },
                         onScanDuplicates = { viewModel.scanDuplicates() },
                         onDeleteFiles = { files -> viewModel.deleteFiles(files, moveToTrash = true) },
@@ -453,11 +440,31 @@ private fun MainAppShell(viewModel: MainViewModel) {
         )
     }
 
+    categoryBrowserCategory?.let { cat ->
+        CategoryBrowserDialog(
+            category = cat,
+            items = categoryBrowserItems,
+            isLoading = isCategoryLoading,
+            isGrid = settings.isGridLayout,
+            onToggleGrid = { viewModel.setGridLayout(!settings.isGridLayout) },
+            onOpenFile = { file, playlist -> viewModel.openFile(file, playlist) },
+            onCopy = { files, mode -> viewModel.copyToClipboard(files, mode) },
+            onCompress = { files -> createArchiveSources = files },
+            onDelete = { files -> viewModel.deleteFiles(files, moveToTrash = true) },
+            onClose = { viewModel.closeCategoryBrowser() }
+        )
+    }
+
     previewFile?.let { file ->
-        FilePreviewDialog(
-            file = file,
+        MediaViewerDialog(
+            initialFile = file,
+            playlist = previewPlaylist,
             onDismiss = { viewModel.closePreview() },
-            onOpenWithSystem = { FileOperations.openWithSystem(context, file) }
+            onCopyOrMove = { files, mode -> viewModel.copyToClipboard(files, mode) },
+            onCompress = { files -> createArchiveSources = files },
+            onRename = { f, name -> viewModel.renameFile(f, name) },
+            onDelete = { files -> viewModel.deleteFiles(files, moveToTrash = true) },
+            onShowToast = { viewModel.showToast(it) }
         )
     }
 

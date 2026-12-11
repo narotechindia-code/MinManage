@@ -1,0 +1,929 @@
+package com.narotech.minmanage.ui.screens
+
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Matrix
+import android.graphics.pdf.PdfRenderer
+import android.media.MediaMetadataRetriever
+import android.media.MediaPlayer
+import android.net.Uri
+import android.os.Build
+import android.os.ParcelFileDescriptor
+import android.print.PrintAttributes
+import android.print.PrintManager
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.VideoView
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.outlined.Archive
+import androidx.compose.material.icons.outlined.CenterFocusStrong
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.ContentCut
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.DriveFileRenameOutline
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.FileCopy
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.MusicNote
+import androidx.compose.material.icons.outlined.Pause
+import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material.icons.outlined.Print
+import androidx.compose.material.icons.outlined.RotateRight
+import androidx.compose.material.icons.outlined.Save
+import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.SkipNext
+import androidx.compose.material.icons.outlined.SkipPrevious
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.core.content.FileProvider
+import coil.compose.AsyncImage
+import com.narotech.minmanage.ClipboardMode
+import com.narotech.minmanage.filesystem.FileOperations
+import com.narotech.minmanage.ui.components.FileCategory
+import com.narotech.minmanage.ui.components.classifyFile
+import com.narotech.minmanage.ui.components.formatBytes
+import com.narotech.minmanage.ui.components.formatDate
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.FileOutputStream
+import java.nio.file.Files
+import java.nio.file.attribute.BasicFileAttributes
+
+private data class FileDetailedInfo(
+    val name: String,
+    val path: String,
+    val sizeBytes: Long,
+    val dateAddedMs: Long,
+    val lastModifiedMs: Long,
+    val resolution: String?
+)
+
+@Composable
+fun MediaViewerDialog(
+    initialFile: File,
+    playlist: List<File> = emptyList(),
+    onDismiss: () -> Unit,
+    onCopyOrMove: (List<File>, ClipboardMode) -> Unit,
+    onCompress: (List<File>) -> Unit,
+    onRename: (File, String) -> Unit,
+    onDelete: (List<File>) -> Unit,
+    onShowToast: (String) -> Unit
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    var currentFile by remember(initialFile) { mutableStateOf(initialFile) }
+    val category = remember(currentFile) { classifyFile(currentFile.name, false) }
+
+    var menuExpanded by remember { mutableStateOf(false) }
+    var showInfoDialog by remember { mutableStateOf(false) }
+    var showRenameDialog by remember { mutableStateOf(false) }
+    var isEditingText by remember { mutableStateOf(false) }
+    var imageVersion by remember { mutableIntStateOf(0) }
+
+    var textContent by remember(currentFile) { mutableStateOf("") }
+    LaunchedEffect(currentFile, category) {
+        if (category == FileCategory.DOCUMENT) {
+            textContent = withContext(Dispatchers.IO) {
+                try {
+                    currentFile.readText().take(200_000)
+                } catch (_: Exception) {
+                    ""
+                }
+            }
+        }
+    }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            modifier = Modifier.fillMaxSize(),
+            color = if (category == FileCategory.IMAGE || category == FileCategory.VIDEO) {
+                Color(0xFF0B1120)
+            } else {
+                MaterialTheme.colorScheme.surface
+            }
+        ) {
+            val isDarkViewer = category == FileCategory.IMAGE || category == FileCategory.VIDEO
+            val fgColor = if (isDarkViewer) Color.White else MaterialTheme.colorScheme.onSurface
+
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+            ) {
+                // Top Bar with 3-Dot Actions Menu
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(onClick = onDismiss) {
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Close", tint = fgColor)
+                    }
+                    Text(
+                        text = currentFile.name,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = fgColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (isEditingText) {
+                        IconButton(onClick = {
+                            scope.launch {
+                                val ok = withContext(Dispatchers.IO) {
+                                    try {
+                                        currentFile.writeText(textContent)
+                                        true
+                                    } catch (_: Exception) {
+                                        false
+                                    }
+                                }
+                                onShowToast(if (ok) "Saved ${currentFile.name}" else "Save failed")
+                                isEditingText = false
+                            }
+                        }) {
+                            Icon(Icons.Outlined.Save, contentDescription = "Save", tint = fgColor)
+                        }
+                    }
+                    Box {
+                        IconButton(onClick = { menuExpanded = true }) {
+                            Icon(Icons.Outlined.MoreVert, contentDescription = "More", tint = fgColor)
+                        }
+                        DropdownMenu(
+                            expanded = menuExpanded,
+                            onDismissRequest = { menuExpanded = false }
+                        ) {
+                            DropdownMenuItem(
+                                leadingIcon = { Icon(Icons.Outlined.Info, null) },
+                                text = { Text("Information") },
+                                onClick = {
+                                    menuExpanded = false
+                                    showInfoDialog = true
+                                }
+                            )
+                            DropdownMenuItem(
+                                leadingIcon = { Icon(Icons.Outlined.Archive, null) },
+                                text = { Text("Compress") },
+                                onClick = {
+                                    menuExpanded = false
+                                    onDismiss()
+                                    onCompress(listOf(currentFile))
+                                }
+                            )
+                            if (category == FileCategory.IMAGE) {
+                                DropdownMenuItem(
+                                    leadingIcon = { Icon(Icons.Outlined.CenterFocusStrong, null) },
+                                    text = { Text("Google Lens") },
+                                    onClick = {
+                                        menuExpanded = false
+                                        launchGoogleLens(context, currentFile, onShowToast)
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    leadingIcon = { Icon(Icons.Outlined.RotateRight, null) },
+                                    text = { Text("Rotate 90°") },
+                                    onClick = {
+                                        menuExpanded = false
+                                        scope.launch {
+                                            val ok = rotateImageFile(currentFile)
+                                            if (ok) {
+                                                imageVersion++
+                                                onShowToast("Rotated and saved")
+                                            } else {
+                                                onShowToast("Could not rotate image")
+                                            }
+                                        }
+                                    }
+                                )
+                            }
+                            DropdownMenuItem(
+                                leadingIcon = { Icon(Icons.Outlined.ContentCopy, null) },
+                                text = { Text("Copy") },
+                                onClick = {
+                                    menuExpanded = false
+                                    onCopyOrMove(listOf(currentFile), ClipboardMode.COPY)
+                                    onDismiss()
+                                }
+                            )
+                            DropdownMenuItem(
+                                leadingIcon = { Icon(Icons.Outlined.ContentCut, null) },
+                                text = { Text("Move") },
+                                onClick = {
+                                    menuExpanded = false
+                                    onCopyOrMove(listOf(currentFile), ClipboardMode.CUT)
+                                    onDismiss()
+                                }
+                            )
+                            DropdownMenuItem(
+                                leadingIcon = { Icon(Icons.Outlined.FileCopy, null) },
+                                text = { Text("Duplicate") },
+                                onClick = {
+                                    menuExpanded = false
+                                    scope.launch {
+                                        val ok = duplicateFile(currentFile)
+                                        onShowToast(if (ok) "Duplicated ${currentFile.name}" else "Duplicate failed")
+                                    }
+                                }
+                            )
+                            DropdownMenuItem(
+                                leadingIcon = { Icon(Icons.Outlined.DriveFileRenameOutline, null) },
+                                text = { Text("Rename") },
+                                onClick = {
+                                    menuExpanded = false
+                                    showRenameDialog = true
+                                }
+                            )
+                            DropdownMenuItem(
+                                leadingIcon = { Icon(Icons.Outlined.Print, null) },
+                                text = { Text("Print") },
+                                onClick = {
+                                    menuExpanded = false
+                                    printFile(context, currentFile, category, textContent, onShowToast)
+                                }
+                            )
+                        }
+                    }
+                }
+
+                // Main Content Area
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    when (category) {
+                        FileCategory.IMAGE -> ZoomableImageContent(currentFile, imageVersion)
+                        FileCategory.VIDEO -> VideoPlayerContent(currentFile)
+                        FileCategory.AUDIO -> MusicPlayerContent(
+                            file = currentFile,
+                            playlist = playlist.filter { classifyFile(it.name, false) == FileCategory.AUDIO },
+                            onSelectTrack = { currentFile = it }
+                        )
+                        FileCategory.PDF -> PdfViewerContent(currentFile)
+                        else -> TextEditorContent(
+                            text = textContent,
+                            isEditing = isEditingText,
+                            onTextChange = { textContent = it }
+                        )
+                    }
+                }
+
+                // Bottom Action Bar: Share | Edit | Delete
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(if (isDarkViewer) Color(0xFF111A2E) else MaterialTheme.colorScheme.surfaceVariant)
+                        .padding(vertical = 8.dp, horizontal = 24.dp),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    ViewerBottomAction(
+                        icon = Icons.Outlined.Share,
+                        label = "Share",
+                        tint = fgColor,
+                        onClick = { FileOperations.shareFiles(context, listOf(currentFile)) }
+                    )
+                    ViewerBottomAction(
+                        icon = Icons.Outlined.Edit,
+                        label = if (isEditingText) "Done" else "Edit",
+                        tint = fgColor,
+                        onClick = {
+                            if (category == FileCategory.DOCUMENT || category == FileCategory.OTHER) {
+                                isEditingText = !isEditingText
+                            } else {
+                                val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", currentFile)
+                                val editIntent = Intent(Intent.ACTION_EDIT).apply {
+                                    setDataAndType(uri, FileOperations.getMimeType(currentFile))
+                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+                                }
+                                try {
+                                    context.startActivity(Intent.createChooser(editIntent, "Edit ${currentFile.name}"))
+                                } catch (_: Exception) {
+                                    onShowToast("No external editor found")
+                                }
+                            }
+                        }
+                    )
+                    ViewerBottomAction(
+                        icon = Icons.Outlined.DeleteOutline,
+                        label = "Delete",
+                        tint = MaterialTheme.colorScheme.error,
+                        onClick = {
+                            onDelete(listOf(currentFile))
+                            onDismiss()
+                        }
+                    )
+                }
+            }
+        }
+    }
+
+    if (showInfoDialog) {
+        val info = remember(currentFile, imageVersion) { readDetailedInfo(currentFile, category) }
+        AlertDialog(
+            onDismissRequest = { showInfoDialog = false },
+            title = { Text("File Information") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("File name: ${info.name}", style = MaterialTheme.typography.bodyMedium)
+                    Text("File path: ${info.path}", style = MaterialTheme.typography.bodySmall)
+                    Text("File size: ${formatBytes(info.sizeBytes)} (${info.sizeBytes} bytes)", style = MaterialTheme.typography.bodyMedium)
+                    Text("Date added: ${formatDate(info.dateAddedMs)}", style = MaterialTheme.typography.bodyMedium)
+                    Text("Last modified: ${formatDate(info.lastModifiedMs)}", style = MaterialTheme.typography.bodyMedium)
+                    if (info.resolution != null) {
+                        Text("Resolution: ${info.resolution}", style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showInfoDialog = false }) { Text("Close") }
+            }
+        )
+    }
+
+    if (showRenameDialog) {
+        TextInputDialog(
+            title = "Rename",
+            initialValue = currentFile.name,
+            placeholder = "New name",
+            confirmLabel = "Rename",
+            onConfirm = { newName ->
+                showRenameDialog = false
+                onRename(currentFile, newName)
+                val target = File(currentFile.parentFile, newName.trim())
+                if (target.exists()) currentFile = target
+            },
+            onDismiss = { showRenameDialog = false }
+        )
+    }
+}
+
+@Composable
+private fun ViewerBottomAction(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    tint: Color,
+    onClick: () -> Unit
+) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier
+            .clip(RoundedCornerShape(12.dp))
+            .padding(horizontal = 12.dp, vertical = 4.dp)
+    ) {
+        IconButton(onClick = onClick) {
+            Icon(icon, contentDescription = label, tint = tint)
+        }
+        Text(text = label, style = MaterialTheme.typography.labelSmall, color = tint)
+    }
+}
+
+@Composable
+private fun ZoomableImageContent(file: File, versionKey: Int) {
+    var scale by remember(file, versionKey) { mutableFloatStateOf(1f) }
+    var offset by remember(file, versionKey) { mutableStateOf(Offset.Zero) }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .pointerInput(file, versionKey) {
+                detectTransformGestures { _, pan, zoom, _ ->
+                    scale = (scale * zoom).coerceIn(1f, 5f)
+                    if (scale > 1f) {
+                        offset += pan
+                    } else {
+                        offset = Offset.Zero
+                    }
+                }
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        AsyncImage(
+            model = "${file.absolutePath}?v=$versionKey",
+            contentDescription = file.name,
+            contentScale = ContentScale.Fit,
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer(
+                    scaleX = scale,
+                    scaleY = scale,
+                    translationX = offset.x,
+                    translationY = offset.y
+                )
+        )
+    }
+}
+
+@Composable
+private fun VideoPlayerContent(file: File) {
+    var videoViewRef by remember { mutableStateOf<VideoView?>(null) }
+    var isPlaying by remember { mutableStateOf(true) }
+    var positionMs by remember { mutableLongStateOf(0L) }
+    var durationMs by remember { mutableLongStateOf(0L) }
+
+    LaunchedEffect(isPlaying, videoViewRef) {
+        while (true) {
+            videoViewRef?.let { vv ->
+                if (vv.duration > 0) durationMs = vv.duration.toLong()
+                positionMs = vv.currentPosition.toLong()
+                isPlaying = vv.isPlaying
+            }
+            delay(350L)
+        }
+    }
+
+    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        AndroidView(
+            factory = { ctx ->
+                VideoView(ctx).apply {
+                    setVideoURI(Uri.fromFile(file))
+                    setOnPreparedListener { mp ->
+                        mp.isLooping = false
+                        durationMs = mp.duration.toLong()
+                        start()
+                        isPlaying = true
+                    }
+                    videoViewRef = this
+                }
+            },
+            modifier = Modifier.fillMaxSize()
+        )
+
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .background(Color.Black.copy(alpha = 0.55f))
+                .padding(12.dp)
+        ) {
+            if (durationMs > 0) {
+                Slider(
+                    value = (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f),
+                    onValueChange = { frac ->
+                        val target = (frac * durationMs).toInt()
+                        videoViewRef?.seekTo(target)
+                        positionMs = target.toLong()
+                    }
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(formatMs(positionMs), color = Color.White, style = MaterialTheme.typography.labelSmall)
+                IconButton(onClick = {
+                    videoViewRef?.let { vv ->
+                        if (vv.isPlaying) {
+                            vv.pause()
+                            isPlaying = false
+                        } else {
+                            vv.start()
+                            isPlaying = true
+                        }
+                    }
+                }) {
+                    Icon(
+                        if (isPlaying) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
+                        contentDescription = "Play/Pause",
+                        tint = Color.White,
+                        modifier = Modifier.size(30.dp)
+                    )
+                }
+                Text(formatMs(durationMs), color = Color.White, style = MaterialTheme.typography.labelSmall)
+            }
+        }
+    }
+}
+
+@Composable
+private fun MusicPlayerContent(
+    file: File,
+    playlist: List<File>,
+    onSelectTrack: (File) -> Unit
+) {
+    val player = remember { MediaPlayer() }
+    var isPlaying by remember { mutableStateOf(false) }
+    var positionMs by remember { mutableLongStateOf(0L) }
+    var durationMs by remember { mutableLongStateOf(0L) }
+
+    DisposableEffect(file) {
+        try {
+            player.reset()
+            player.setDataSource(file.absolutePath)
+            player.prepare()
+            durationMs = player.duration.toLong().coerceAtLeast(1L)
+            player.start()
+            isPlaying = true
+        } catch (_: Exception) {
+        }
+        onDispose {
+            try {
+                if (player.isPlaying) player.stop()
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            try {
+                player.release()
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    LaunchedEffect(file, isPlaying) {
+        while (true) {
+            try {
+                if (player.isPlaying) {
+                    positionMs = player.currentPosition.toLong()
+                }
+            } catch (_: Exception) {
+            }
+            delay(350L)
+        }
+    }
+
+    val currentIdx = playlist.indexOfFirst { it.absolutePath == file.absolutePath }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(160.dp)
+                .clip(RoundedCornerShape(32.dp))
+                .background(MaterialTheme.colorScheme.primaryContainer)
+        ) {
+            Icon(
+                Icons.Outlined.MusicNote,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(72.dp)
+            )
+        }
+        Spacer(modifier = Modifier.height(24.dp))
+        Text(
+            text = file.nameWithoutExtension,
+            style = MaterialTheme.typography.titleLarge,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
+        )
+        Text(
+            text = formatBytes(file.length()),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Spacer(modifier = Modifier.height(24.dp))
+        Slider(
+            value = if (durationMs > 0) (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f) else 0f,
+            onValueChange = { frac ->
+                val target = (frac * durationMs).toInt()
+                player.seekTo(target)
+                positionMs = target.toLong()
+            }
+        )
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(formatMs(positionMs), style = MaterialTheme.typography.labelSmall)
+            Text(formatMs(durationMs), style = MaterialTheme.typography.labelSmall)
+        }
+        Spacer(modifier = Modifier.height(20.dp))
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(24.dp)
+        ) {
+            IconButton(
+                onClick = {
+                    if (currentIdx > 0) onSelectTrack(playlist[currentIdx - 1])
+                },
+                enabled = currentIdx > 0
+            ) {
+                Icon(Icons.Outlined.SkipPrevious, contentDescription = "Previous", modifier = Modifier.size(32.dp))
+            }
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(64.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primary)
+            ) {
+                IconButton(onClick = {
+                    if (player.isPlaying) {
+                        player.pause()
+                        isPlaying = false
+                    } else {
+                        player.start()
+                        isPlaying = true
+                    }
+                }) {
+                    Icon(
+                        if (isPlaying) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
+                        contentDescription = "Play/Pause",
+                        tint = Color.White,
+                        modifier = Modifier.size(32.dp)
+                    )
+                }
+            }
+            IconButton(
+                onClick = {
+                    if (currentIdx in 0 until playlist.lastIndex) onSelectTrack(playlist[currentIdx + 1])
+                },
+                enabled = currentIdx in 0 until playlist.lastIndex
+            ) {
+                Icon(Icons.Outlined.SkipNext, contentDescription = "Next", modifier = Modifier.size(32.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun PdfViewerContent(file: File) {
+    var pages by remember { mutableStateOf<List<Bitmap>>(emptyList()) }
+    DisposableEffect(file) {
+        val rendered = mutableListOf<Bitmap>()
+        try {
+            ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
+                PdfRenderer(pfd).use { renderer ->
+                    val count = minOf(renderer.pageCount, 20)
+                    for (i in 0 until count) {
+                        renderer.openPage(i).use { page ->
+                            val bmp = Bitmap.createBitmap(
+                                (page.width * 2).coerceAtLeast(1),
+                                (page.height * 2).coerceAtLeast(1),
+                                Bitmap.Config.ARGB_8888
+                            )
+                            bmp.eraseColor(android.graphics.Color.WHITE)
+                            page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                            rendered.add(bmp)
+                        }
+                    }
+                }
+            }
+        } catch (_: Exception) {
+        }
+        pages = rendered
+        onDispose { rendered.forEach { it.recycle() } }
+    }
+
+    if (pages.isEmpty()) {
+        Text("Unable to render PDF preview.", modifier = Modifier.padding(16.dp))
+    } else {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            itemsIndexed(pages) { index, bmp ->
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Image(
+                        bitmap = bmp.asImageBitmap(),
+                        contentDescription = "Page ${index + 1}",
+                        contentScale = ContentScale.FillWidth,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                    )
+                    Text(
+                        text = "Page ${index + 1} / ${pages.size}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 4.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TextEditorContent(
+    text: String,
+    isEditing: Boolean,
+    onTextChange: (String) -> Unit
+) {
+    OutlinedTextField(
+        value = text,
+        onValueChange = { if (isEditing) onTextChange(it) },
+        readOnly = !isEditing,
+        textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(12.dp)
+    )
+}
+
+private fun formatMs(ms: Long): String {
+    val totalSec = (ms / 1000).coerceAtLeast(0L)
+    val mins = totalSec / 60
+    val secs = totalSec % 60
+    return "%d:%02d".format(mins, secs)
+}
+
+private fun readDetailedInfo(file: File, category: FileCategory): FileDetailedInfo {
+    var added = file.lastModified()
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        try {
+            val attrs = Files.readAttributes(file.toPath(), BasicFileAttributes::class.java)
+            added = attrs.creationTime().toMillis()
+        } catch (_: Exception) {
+        }
+    }
+    var resolution: String? = null
+    if (category == FileCategory.IMAGE) {
+        val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(file.absolutePath, opts)
+        if (opts.outWidth > 0 && opts.outHeight > 0) {
+            resolution = "${opts.outWidth} × ${opts.outHeight}"
+        }
+    } else if (category == FileCategory.VIDEO) {
+        val mmr = MediaMetadataRetriever()
+        try {
+            mmr.setDataSource(file.absolutePath)
+            val w = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)
+            val h = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)
+            if (w != null && h != null) resolution = "$w × $h"
+        } catch (_: Exception) {
+        } finally {
+            try { mmr.release() } catch (_: Exception) {}
+        }
+    }
+    return FileDetailedInfo(
+        name = file.name,
+        path = file.absolutePath,
+        sizeBytes = file.length(),
+        dateAddedMs = added,
+        lastModifiedMs = file.lastModified(),
+        resolution = resolution
+    )
+}
+
+private suspend fun rotateImageFile(file: File): Boolean = withContext(Dispatchers.IO) {
+    try {
+        val bmp = BitmapFactory.decodeFile(file.absolutePath) ?: return@withContext false
+        val matrix = Matrix().apply { postRotate(90f) }
+        val rotated = Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, matrix, true)
+        val fmt = if (file.extension.equals("png", true)) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG
+        FileOutputStream(file).use { out ->
+            rotated.compress(fmt, 95, out)
+        }
+        if (rotated != bmp) rotated.recycle()
+        bmp.recycle()
+        true
+    } catch (_: Exception) {
+        false
+    }
+}
+
+private suspend fun duplicateFile(file: File): Boolean = withContext(Dispatchers.IO) {
+    try {
+        val parent = file.parentFile ?: return@withContext false
+        val base = file.nameWithoutExtension
+        val ext = if (file.extension.isEmpty()) "" else ".${file.extension}"
+        var idx = 1
+        var target = File(parent, "$base (copy)$ext")
+        while (target.exists()) {
+            idx++
+            target = File(parent, "$base (copy $idx)$ext")
+        }
+        file.copyTo(target, overwrite = false)
+        true
+    } catch (_: Exception) {
+        false
+    }
+}
+
+private fun launchGoogleLens(context: Context, file: File, onShowToast: (String) -> Unit) {
+    try {
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+        val lensIntent = Intent(Intent.ACTION_SEND).apply {
+            type = "image/*"
+            putExtra(Intent.EXTRA_STREAM, uri)
+            setPackage("com.google.android.googlequicksearchbox")
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        context.startActivity(lensIntent)
+    } catch (_: Exception) {
+        try {
+            val web = Intent(Intent.ACTION_VIEW, Uri.parse("https://lens.google.com/")).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(web)
+        } catch (_: Exception) {
+            onShowToast("Google Lens is not installed")
+        }
+    }
+}
+
+private fun printFile(
+    context: Context,
+    file: File,
+    category: FileCategory,
+    textContent: String,
+    onShowToast: (String) -> Unit
+) {
+    try {
+        val pm = context.getSystemService(Context.PRINT_SERVICE) as PrintManager
+        val wv = WebView(context)
+        wv.webViewClient = object : WebViewClient() {
+            override fun onPageFinished(view: WebView?, url: String?) {
+                val adapter = wv.createPrintDocumentAdapter(file.name)
+                pm.print(file.name, adapter, PrintAttributes.Builder().build())
+            }
+        }
+        if (category == FileCategory.IMAGE) {
+            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+            wv.settings.allowFileAccess = true
+            wv.loadDataWithBaseURL(
+                null,
+                "<html><body style='margin:0;text-align:center;'><img src='$uri' style='max-width:100%;max-height:100vh;'/></body></html>",
+                "text/html",
+                "UTF-8",
+                null
+            )
+        } else {
+            val escaped = android.text.Html.escapeHtml(textContent.ifBlank { "File: ${file.name}\nPath: ${file.absolutePath}" })
+            wv.loadDataWithBaseURL(null, "<pre style='font-family:monospace;white-space:pre-wrap;'>$escaped</pre>", "text/html", "UTF-8", null)
+        }
+    } catch (_: Exception) {
+        onShowToast("Unable to start print job")
+    }
+}

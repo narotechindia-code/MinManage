@@ -141,6 +141,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _previewFile = MutableStateFlow<File?>(null)
     val previewFile: StateFlow<File?> = _previewFile.asStateFlow()
 
+    private val _previewPlaylist = MutableStateFlow<List<File>>(emptyList())
+    val previewPlaylist: StateFlow<List<File>> = _previewPlaylist.asStateFlow()
+
+    private val _categoryBrowserCategory = MutableStateFlow<FileCategory?>(null)
+    val categoryBrowserCategory: StateFlow<FileCategory?> = _categoryBrowserCategory.asStateFlow()
+
+    private val _categoryBrowserItems = MutableStateFlow<List<FileEntry>>(emptyList())
+    val categoryBrowserItems: StateFlow<List<FileEntry>> = _categoryBrowserItems.asStateFlow()
+
+    private val _isCategoryLoading = MutableStateFlow(false)
+    val isCategoryLoading: StateFlow<Boolean> = _isCategoryLoading.asStateFlow()
+
     private val _apks = MutableStateFlow<List<ApkFileInfo>>(emptyList())
     val apks: StateFlow<List<ApkFileInfo>> = _apks.asStateFlow()
 
@@ -368,7 +380,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun openFile(file: File) {
+    fun openFile(file: File, playlist: List<File> = emptyList()) {
         if (file.isDirectory) {
             navigateTo(file)
             return
@@ -380,14 +392,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         val cat = com.narotech.minmanage.ui.components.classifyFile(file.name, false)
         when (cat) {
-            FileCategory.IMAGE, FileCategory.DOCUMENT, FileCategory.PDF -> {
+            FileCategory.IMAGE, FileCategory.VIDEO, FileCategory.AUDIO, FileCategory.PDF -> {
+                _previewPlaylist.value = if (playlist.isNotEmpty()) playlist else _entries.value.map { it.file }
+                _previewFile.value = file
+            }
+            FileCategory.DOCUMENT -> {
                 val ext = file.extension.lowercase()
-                if (cat == FileCategory.IMAGE || ext in listOf("txt", "md", "log", "json", "xml", "csv", "pdf")) {
+                if (ext in listOf("txt", "md", "log", "json", "xml", "csv", "kt", "java", "py", "js", "html", "css", "lua", "ini", "yaml", "yml")) {
+                    _previewPlaylist.value = emptyList()
                     _previewFile.value = file
-                } else {
-                    if (!FileOperations.openWithSystem(context, file)) {
-                        showToast("No app found to open ${file.name}")
-                    }
+                } else if (!FileOperations.openWithSystem(context, file)) {
+                    showToast("No app found to open ${file.name}")
                 }
             }
             FileCategory.APK -> {
@@ -403,6 +418,28 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun closePreview() {
         _previewFile.value = null
+        _previewPlaylist.value = emptyList()
+    }
+
+    fun openCategoryBrowser(category: FileCategory) {
+        _categoryBrowserCategory.value = category
+        viewModelScope.launch {
+            _isCategoryLoading.value = true
+            val root = Environment.getExternalStorageDirectory()
+            _categoryBrowserItems.value = FileOperations.searchFiles(
+                rootDir = root,
+                query = "",
+                filterCategory = category,
+                showHidden = settings.value.showHiddenFiles,
+                maxResults = 400
+            )
+            _isCategoryLoading.value = false
+        }
+    }
+
+    fun closeCategoryBrowser() {
+        _categoryBrowserCategory.value = null
+        _categoryBrowserItems.value = emptyList()
     }
 
     fun runSearch(query: String, category: FileCategory? = null) {

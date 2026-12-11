@@ -1,7 +1,9 @@
 package com.narotech.minmanage.ui.screens
 
+import androidx.annotation.DrawableRes
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -56,11 +58,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.narotech.minmanage.BuildConfig
+import com.narotech.minmanage.R
 import com.narotech.minmanage.UpdateUiState
 import com.narotech.minmanage.filesystem.CategorySummary
 import com.narotech.minmanage.filesystem.StorageVolumeInfo
@@ -197,24 +202,21 @@ fun HomeScreen(
                     CategoryTile(
                         title = "Photos",
                         sizeText = formatBytes(categories.photosBytes),
-                        icon = Icons.Outlined.Image,
-                        tint = MinManageColors.CategoryPhoto,
+                        iconRes = R.drawable.cat_photos,
                         modifier = Modifier.weight(1f),
                         onClick = { onOpenCategory(FileCategory.IMAGE) }
                     )
                     CategoryTile(
                         title = "Videos",
                         sizeText = formatBytes(categories.videosBytes),
-                        icon = Icons.Outlined.VideoLibrary,
-                        tint = MinManageColors.CategoryVideo,
+                        iconRes = R.drawable.cat_videos,
                         modifier = Modifier.weight(1f),
                         onClick = { onOpenCategory(FileCategory.VIDEO) }
                     )
                     CategoryTile(
                         title = "Music",
                         sizeText = formatBytes(categories.musicBytes),
-                        icon = Icons.Outlined.MusicNote,
-                        tint = MinManageColors.CategoryMusic,
+                        iconRes = R.drawable.cat_music,
                         modifier = Modifier.weight(1f),
                         onClick = { onOpenCategory(FileCategory.AUDIO) }
                     )
@@ -226,24 +228,21 @@ fun HomeScreen(
                     CategoryTile(
                         title = "Documents",
                         sizeText = formatBytes(categories.docsBytes),
-                        icon = Icons.Outlined.Description,
-                        tint = MinManageColors.CategoryDoc,
+                        iconRes = R.drawable.cat_documents,
                         modifier = Modifier.weight(1f),
                         onClick = { onOpenCategory(FileCategory.DOCUMENT) }
                     )
                     CategoryTile(
                         title = "Archives",
                         sizeText = formatBytes(categories.archivesBytes),
-                        icon = Icons.Outlined.Archive,
-                        tint = MinManageColors.CategoryArchive,
+                        iconRes = R.drawable.cat_archives,
                         modifier = Modifier.weight(1f),
                         onClick = { onOpenCategory(FileCategory.ARCHIVE) }
                     )
                     CategoryTile(
                         title = "Apps",
                         sizeText = formatBytes(categories.apksBytes),
-                        icon = Icons.Outlined.Android,
-                        tint = MinManageColors.CategoryApk,
+                        iconRes = R.drawable.cat_apps,
                         modifier = Modifier.weight(1f),
                         onClick = { onOpenCategory(FileCategory.APK) }
                     )
@@ -378,8 +377,7 @@ private fun StorageSummaryCard(
 private fun CategoryTile(
     title: String,
     sizeText: String,
-    icon: ImageVector,
-    tint: Color,
+    @DrawableRes iconRes: Int,
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
@@ -396,15 +394,12 @@ private fun CategoryTile(
                 .padding(vertical = 14.dp, horizontal = 8.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(CircleShape)
-                    .background(tint.copy(alpha = 0.14f))
-            ) {
-                Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
-            }
+            Image(
+                painter = painterResource(id = iconRes),
+                contentDescription = title,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.size(44.dp)
+            )
             Spacer(modifier = Modifier.height(8.dp))
             Text(
                 text = title,

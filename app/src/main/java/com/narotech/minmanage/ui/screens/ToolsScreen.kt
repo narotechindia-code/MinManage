@@ -380,7 +380,7 @@ private fun ToolGridCard(
 }
 
 @Composable
-private fun ApkManagerDialog(
+fun ApkManagerDialog(
     apks: List<ApkFileInfo>,
     onClose: () -> Unit,
     onInstall: (ApkFileInfo) -> Unit,
@@ -485,7 +485,7 @@ private fun ApkManagerDialog(
 }
 
 @Composable
-private fun DuplicateFinderDialog(
+fun DuplicateFinderDialog(
     groups: List<DuplicateGroup>,
     status: String?,
     onRescan: () -> Unit,
@@ -590,7 +590,7 @@ private fun DuplicateFinderDialog(
 }
 
 @Composable
-private fun BatchRenameDialog(
+fun BatchRenameDialog(
     currentDir: File,
     entries: List<FileEntry>,
     onApply: (List<File>, String, String, String, String, Boolean) -> Unit,
@@ -638,7 +638,7 @@ private fun BatchRenameDialog(
 }
 
 @Composable
-private fun FileEncryptionDialog(
+fun FileEncryptionDialog(
     currentDir: File,
     entries: List<FileEntry>,
     onEncrypt: (List<File>, File, String) -> Unit,
